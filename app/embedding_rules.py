@@ -16,7 +16,7 @@ The prefixed text is only what gets embedded. Stored chunk content stays unprefi
 prompts and citations show the original text.
 
 Changing the model or these templates changes every vector: re-ingest with --force and
-re-calibrate RAG_MIN_SIMILARITY.
+re-calibrate RAG_MIN_RERANK_SCORE.
 """
 
 import os

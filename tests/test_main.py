@@ -23,11 +23,26 @@ def fake_embed(texts, task_type):
     return rows
 
 
+def _words(text):
+    return {w.strip(".,?:") for w in text.lower().split()}
+
+
+def fake_rerank(question, texts):
+    """Fake cross-encoder: +1 per VOCAB word shared with the question, minus 0.5.
+    No shared topic word -> -0.5, below the default threshold of 0.0."""
+    topic = _words(question) & set(VOCAB)
+    return [len(topic & _words(t)) - 0.5 for t in texts]
+
+
 @pytest.fixture
 def client(db_url, monkeypatch):
-    """API client on an empty test database. `with` runs the app's startup/shutdown."""
+    """API client on an empty test database. `with` runs the app's startup/shutdown.
+    Gemini and the cross-encoder are faked; the real reranker is covered by test_rerank.py."""
     monkeypatch.setenv("DATABASE_URL", db_url)
     monkeypatch.setattr(rag, "embed", fake_embed)
+    monkeypatch.setattr(rag, "rerank_scores", fake_rerank)
+    monkeypatch.setattr(rag.rerank, "get_reranker", lambda: None)
+    monkeypatch.setattr(rag.rerank, "is_loaded", lambda: True)
     with TestClient(rag.app) as c:
         yield c
 
@@ -86,7 +101,9 @@ def test_reason_and_scores_on_not_found(client, monkeypatch):
                                  "text": "Annual leave policy: employees get 24 annual leave days."})
     body = client.post("/ask", json={"question": "What laptop do I get?"}).json()
     assert body["reason"] == "below_threshold"
-    assert body["scores"] == [0.0]          # scores shown even when nothing passes
+    # The leave chunk IS a candidate (keyword match on "get"), but its rerank score is
+    # below the threshold. Scores are shown even when nothing passes.
+    assert body["scores"] == [-0.5]
 
 
 def test_fallback_model_used_when_main_model_overloaded(monkeypatch):
@@ -128,7 +145,7 @@ def test_readyz_fails_when_database_unreachable(client, monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "x")
     # Point the app at a port where nothing listens (connect fails immediately).
     dead = db.make_engine("postgresql+asyncpg://u:p@127.0.0.1:1/none")
-    monkeypatch.setattr(client.app.state, "sessionmaker", db.make_sessionmaker(dead))
+    client.app.state.sessionmaker = db.make_sessionmaker(dead)
 
     r = client.get("/readyz")
 
@@ -140,6 +157,8 @@ def test_documents_survive_restart(db_url, monkeypatch):
     """The point of the move: a new app process still sees earlier ingests."""
     monkeypatch.setenv("DATABASE_URL", db_url)
     monkeypatch.setattr(rag, "embed", fake_embed)
+    monkeypatch.setattr(rag, "rerank_scores", fake_rerank)
+    monkeypatch.setattr(rag.rerank, "get_reranker", lambda: None)
     monkeypatch.setattr(rag, "generate", lambda p: "24 days [Source 1].")
 
     with TestClient(rag.app) as first:
@@ -261,7 +280,7 @@ def test_ask_never_returns_hr_only_documents(client, monkeypatch):
 def test_readyz_waits_for_pii_model_but_healthz_does_not(client, monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "x")
     monkeypatch.setattr(pii, "is_loaded", lambda: False)
-    monkeypatch.setattr(client.app.state, "pii_loading", _pending_task())
+    client.app.state.pii_loading = _pending_task()
 
     assert client.get("/healthz").status_code == 200
     r = client.get("/readyz")
@@ -272,11 +291,14 @@ def test_readyz_waits_for_pii_model_but_healthz_does_not(client, monkeypatch):
 def test_readyz_reports_failed_model_load(client, monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "x")
     monkeypatch.setattr(pii, "is_loaded", lambda: False)
-    monkeypatch.setattr(client.app.state, "pii_loading", _failed_task())
+    client.app.state.pii_loading = _failed_task()
 
     assert client.get("/readyz").json()["detail"] == "PII model failed to load"
 
 
+# app.state is set directly above, not with monkeypatch: Starlette's State keeps attributes
+# outside __dict__, so pytest's undo would DELETE them (and fail on a second patch of the same
+# name). Direct assignment is safe: every `client` fixture runs a fresh startup that sets them.
 class _pending_task:
     def done(self): return False
 
@@ -358,3 +380,122 @@ def test_unknown_embedding_model_stops_startup(db_url, monkeypatch):
     with pytest.raises(ValueError, match="'text-embedding-made-up' has no embedding rules"):
         with TestClient(rag.app):
             pass
+
+
+
+# ---------------------------------------------------------------- Step 3: roles, threshold, /search
+LEAVE = "Annual leave policy: employees get 24 annual leave days."
+
+
+def test_hr_role_header_sees_hr_documents(client, monkeypatch):
+    prompts = []
+    monkeypatch.setattr(rag, "generate", lambda p: prompts.append(p) or "24 days [Source 1].")
+    client.post("/ingest", json={"source": "salaries.pdf", "allowed_roles": ["hr"], "text": LEAVE})
+
+    body = client.post("/ask", json={"question": "How many annual leave days?"},
+                       headers={"X-User-Role": "hr"}).json()
+
+    assert body["sources"] == ["salaries.pdf p.1"]
+    assert "salaries.pdf" in prompts[0]
+
+
+@pytest.mark.parametrize("path", ["/ask", "/search"])
+def test_invalid_role_is_rejected(client, monkeypatch, path):
+    monkeypatch.setenv("ENABLE_SEARCH_ENDPOINT", "true")
+    r = client.post(path, json={"question": "leave"}, headers={"X-User-Role": "admin"})
+    assert r.status_code == 400
+    assert "unknown role 'admin'" in r.json()["detail"]
+
+
+def test_nothing_above_threshold_means_not_found_without_llm(client, monkeypatch):
+    """A relevant chunk scoring +2.5, against a threshold of 5: still not good enough."""
+    monkeypatch.setattr(rag, "generate", lambda p: pytest.fail("LLM must not be called"))
+    monkeypatch.setattr(rag, "MIN_RERANK_SCORE", 5.0)
+    client.post("/ingest", json={"source": "leave-policy.pdf", "text": LEAVE})
+
+    body = client.post("/ask", json={"question": "How many annual leave days?"}).json()
+
+    assert (body["answer"], body["reason"]) == (rag.NOT_FOUND_MESSAGE, "below_threshold")
+    assert body["scores"] == [2.5]              # "annual", "leave", "days" shared, minus 0.5
+
+
+def test_only_top_k_passing_chunks_reach_the_llm(client, monkeypatch):
+    prompts = []
+    monkeypatch.setattr(rag, "generate", lambda p: prompts.append(p) or "ok [Source 1].")
+    monkeypatch.setattr(rag, "TOP_K", 2)
+    for i in range(4):
+        client.post("/ingest", json={"source": f"leave-{i}.pdf",
+                                     "text": f"Annual leave rule {i}: employees get leave."})
+    client.post("/ask", json={"question": "annual leave"})
+    assert prompts[0].count("<document>") == 2
+
+
+def test_ask_logs_stage_timings_without_content(client, monkeypatch, caplog):
+    monkeypatch.setattr(rag, "generate", lambda p: "24 days [Source 1].")
+    client.post("/ingest", json={"source": "leave-policy.pdf", "text": LEAVE})
+    caplog.set_level("INFO", logger="policy_rag.ask")
+
+    client.post("/ask", json={"question": "How many annual leave days?"})
+
+    (record,) = [r for r in caplog.records if r.name == "policy_rag.ask"]
+    message = record.getMessage()
+    for stage in ("embed=", "vector=", "keyword=", "rerank=", "llm="):
+        assert stage in message
+    assert "annual" not in message.lower() and "leave" not in message.lower()
+
+
+def test_timings_are_logged_even_when_the_llm_fails(client, monkeypatch, caplog):
+    def always_overloaded(model, prompt):
+        raise _overloaded()
+
+    monkeypatch.setattr(rag, "_generate_with", always_overloaded)
+    client.post("/ingest", json={"source": "leave-policy.pdf", "text": LEAVE})
+    caplog.set_level("INFO", logger="policy_rag.ask")
+
+    r = client.post("/ask", json={"question": "How many annual leave days?"})
+
+    assert r.status_code == 503
+    (record,) = [r for r in caplog.records if r.name == "policy_rag.ask"]
+    assert "llm=" in record.getMessage()
+
+
+def test_search_endpoint_is_off_by_default(client, monkeypatch):
+    monkeypatch.delenv("ENABLE_SEARCH_ENDPOINT", raising=False)
+    assert client.post("/search", json={"question": "leave"}).status_code == 404
+    # Off means off: even a bad role header gets 404, not 400.
+    r = client.post("/search", json={"question": "leave"}, headers={"X-User-Role": "admin"})
+    assert r.status_code == 404
+
+
+def test_search_returns_every_score_field_and_never_calls_the_llm(client, monkeypatch):
+    monkeypatch.setenv("ENABLE_SEARCH_ENDPOINT", "true")
+    monkeypatch.setattr(rag, "generate", lambda p: pytest.fail("/search must not call the LLM"))
+    client.post("/ingest", json={"source": "leave-policy.pdf", "text": LEAVE})
+    client.post("/ingest", json={"source": "laptops.pdf", "text": "Every laptop is refreshed "
+                                 "after four years."})
+
+    body = client.post("/search", json={"question": "How many annual leave days?"}).json()
+
+    assert set(body) == {"question", "role_tags", "top_k", "min_rerank_score",
+                         "rerank_max_tokens", "timings_ms", "candidates"}
+    assert set(body["timings_ms"]) == {"embed", "vector", "keyword", "rerank"}
+    best = body["candidates"][0]
+    assert set(best) == {"chunk_id", "content", "filename", "page", "vector_rank",
+                         "vector_similarity", "keyword_rank", "rrf_score", "rerank_score",
+                         "rerank_position", "passed_threshold", "sent_to_llm"}
+    assert (best["filename"], best["page"], best["rerank_position"]) == ("leave-policy.pdf", 1, 1)
+    assert best["vector_rank"] == 1 and best["keyword_rank"] == 1
+    assert best["rrf_score"] == pytest.approx(2 / 61)
+    assert best["passed_threshold"] and best["sent_to_llm"]
+    assert body["role_tags"] == ["all"]
+
+
+def test_readyz_waits_for_the_reranker(client, monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "x")
+    monkeypatch.setattr(pii, "is_loaded", lambda: True)          # only the reranker is missing
+    monkeypatch.setattr(rag.rerank, "is_loaded", lambda: False)
+    client.app.state.rerank_loading = _pending_task()
+    assert client.get("/readyz").json()["detail"] == "reranker model loading"
+
+    client.app.state.rerank_loading = _failed_task()
+    assert client.get("/readyz").json()["detail"] == "reranker model failed to load"

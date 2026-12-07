@@ -46,7 +46,15 @@ def _test_db_url() -> str | None:
     return f"postgresql+asyncpg://{user}:{password}@127.0.0.1:{port}/policy_rag_test"
 
 
-TEST_DB_URL = _test_db_url()
+class _MaskedURL(str):
+    """The real URL as a string (for create_engine), but its repr hides it: pytest prints the
+    repr of the arguments in a failing `assert run_with_session(db_url, ...)`, and the URL
+    contains the database password."""
+    def __repr__(self) -> str:
+        return "'<test database URL>'"
+
+
+TEST_DB_URL = _MaskedURL(_test_db_url()) if _test_db_url() else None
 
 
 async def _reset_db(url: str) -> None:

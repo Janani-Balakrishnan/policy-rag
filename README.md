@@ -5,14 +5,35 @@ If nothing relevant is retrieved, it returns a fixed "not found" reply **without
 Chunks and embeddings are stored in PostgreSQL with pgvector, so they survive restarts.
 Includes Docker Compose for local runs and Kubernetes manifests (Deployment with probes, Service, HPA).
 
-## How the not-found fallback works
+## How a question is answered
 
-1. **Threshold check (before the LLM):** the question is embedded and pgvector returns the top-k
-   chunks by cosine distance (`<=>`; similarity = 1 − distance). Only chunks with similarity
-   ≥ `RAG_MIN_SIMILARITY` are kept.
-   If none pass, the API returns `NOT_FOUND_MESSAGE` and the LLM is never called.
-2. **Model check (after the LLM):** if chunks pass but don't contain the answer, the prompt tells
+1. **Role (stand-in for real auth):** the `X-User-Role` header, `all` (default) or `hr`.
+   `all` sees documents tagged `all`; `hr` sees `all` + `hr`; anything else is a 400.
+   > Any caller can set a header. In production the role must come from a verified identity
+   > (e.g. a signed token from the company's identity provider). See `app/roles.py`.
+2. **Hybrid search, role filter inside the SQL** (`allowed_roles && :tags`, never after):
+   - vector: top 20 by cosine distance (HNSW index)
+   - keyword: top 20 by `ts_rank_cd` on a generated `tsvector` column (GIN index). The question's
+     words are joined with `or` for `websearch_to_tsquery`: as is, it would require EVERY word
+     to appear, and 3 of 5 realistic questions found nothing. Codes like `LV-CL`, `CFG-ENG-01`,
+     `NTPL-LT-2027-0381` are indexed whole and in parts and match exactly (`CFG-ENG-02` doesn't).
+   - The query embedding (Gemini) and the keyword search run at the same time.
+3. **Reciprocal rank fusion:** each chunk scores `Σ 1/(60 + rank)` over the lists it is in; the
+   top 20 go on. Uses ranks only, so cosine and `ts_rank_cd` scales never need comparing.
+4. **Rerank:** a cross-encoder (`ms-marco-MiniLM-L-6-v2` via fastembed/ONNX) reads the question
+   and each chunk together and scores relevance; chunks are cut to 512 tokens. Top 5 are kept.
+5. **Threshold check (before the LLM):** only reranked chunks scoring ≥ `RAG_MIN_RERANK_SCORE`
+   are used. If none pass, the fixed not-found reply is returned and **the LLM is never called**.
+6. **Model check (after the LLM):** if chunks pass but don't contain the answer, the prompt tells
    Gemini to reply exactly `NOT_FOUND`, which the API converts into the same fixed message.
+
+Every `/ask` logs its stage timings in ms (`embed vector keyword rerank llm`), never any text.
+
+**`POST /search` (debug):** the same retrieval with every score per candidate (vector rank and
+similarity, keyword rank, RRF score, rerank score, filename, page, text) and the timings; no
+LLM call. Enabled only with `ENABLE_SEARCH_ENDPOINT=true`, otherwise 404.
+> **Keep `/search` off in production.** It returns chunk text and is meant for local
+> development and the Step 5 evaluation.
 
 Other details:
 - Chunks of 200 words with 30 words of overlap (~15%)
@@ -43,12 +64,18 @@ Other details:
 - Gemini errors return a clean 503 with `Retry-After` instead of a 500
 - `/ask` always returns the top-k `scores`, and a `reason` (`below_threshold` or `model_not_found`) when not found
 
-> **The 0.65 threshold was measured on broken data** (and before the task prefixes): only the first chunk of each
-> document was stored. It is kept on purpose for now and will be recalibrated in Step 5 with the
-> real policy PDFs and the 30 evaluation questions.
+> **`RAG_MIN_RERANK_SCORE` (0.0) is provisional.** Scores are raw logits: clearly unrelated
+> pairs score about -10, clearly relevant ones above +5. Step 5 calibrates it with the real
+> policy PDFs and 30 evaluation questions (the old cosine threshold, 0.65, is gone: keyword-only
+> candidates have no similarity, and it was measured on broken data anyway).
 
-**Calibrating the threshold:** ingest your documents, ask ~10 questions they answer and ~10 they don't,
-and look at the `scores` returned. Pick a threshold between the two groups. Don't guess.
+**Calibrating the threshold:** with `/search` enabled, ask ~10 questions the documents answer
+and ~10 they don't, and look at the `rerank_score`s. Pick a threshold between the two groups.
+
+**Reranker model, pinned:** fastembed always downloads the latest commit of a model repo, so
+`app/reranker_model.py` downloads the files at a fixed commit and checks the weights' sha256;
+the Docker build does this, and the container runs with `HF_HUB_OFFLINE=1`. Locally the model
+is fetched once into `models/` (gitignored).
 
 ## PDF ingestion and PII redaction
 
@@ -77,8 +104,9 @@ logged. The CLI ends with a table of redaction **counts** per type (never the va
   personal work addresses (firstname.lastname@company) must still be redacted.
   > **The name allow-list is specific to the fictional sample data.** For real documents,
   > replace it with your own escalation contacts, or empty it and keep only role mailboxes.
-- **Memory:** the spaCy model needs ~1 GB RAM and loads in a few seconds, once per process.
-  `/healthz` answers immediately; `/readyz` returns 503 "PII model loading" until it is ready.
+- **Memory:** the spaCy model needs ~1 GB RAM, the reranker ~150 MB more; each loads in a few
+  seconds, once per process. `/healthz` answers immediately; `/readyz` returns 503
+  ("PII model loading" / "reranker model loading") until both are ready.
   The k8s memory limit (512Mi) is too small for this.
 
 ## Project layout
@@ -89,6 +117,10 @@ app/db.py             `documents` + `chunks` tables, replace_document() / search
 app/ingest.py         PDF pipeline + CLI: extract, redact, chunk per page, embed in batches
 app/pii.py            Presidio setup, custom recognizers, redact()
 app/embedding_rules.py  per-model text prefixes / task_type for embeddings
+app/retrieval.py      hybrid search: keyword query, RRF, retrieve() with stage timings
+app/rerank.py         cross-encoder reranker (fastembed), loaded once
+app/reranker_model.py pinned reranker files: commit + sha256, fetched at build time
+app/roles.py          role -> visible document tags (X-User-Role stand-in for auth)
 app/pii_allowlist.json  text that must survive redaction (config, not code)
 sample_docs/          fictional policy PDFs + manifest.json (filename -> allowed_roles)
 tests/conftest.py     test database setup (real Postgres, database `policy_rag_test`)
@@ -96,6 +128,8 @@ tests/test_main.py    API tests, run without an API key (embeddings and LLM are 
 tests/test_db.py      vector-store tests against pgvector
 tests/test_pii.py     redaction tests (real Presidio + spaCy)
 tests/test_embedding_rules.py  prefix rules per model
+tests/test_retrieval.py  keyword query, RRF, role filtering in both searches, concurrency
+tests/test_rerank.py     pinned-model checks + a smoke test with the real model
 tests/test_ingest.py  extraction, chunking, manifest and full-pipeline tests on the sample PDFs
 docker-compose.yml    PostgreSQL 16 + pgvector, and the API
 db/init/              SQL run once when the database volume is created
@@ -122,7 +156,7 @@ Tests need only the database container (they use a separate database, `policy_ra
 python -m venv .venv; .venv\Scripts\activate
 pip install -r requirements.txt
 docker compose up -d db
-python -m pytest -q                                    # 107 passed (DB tests skip if Postgres is down)
+python -m pytest -q                                    # 141 passed (DB tests skip if Postgres is down)
 ```
 
 To run the API outside Docker (e.g. with `--reload`), set the variables in your shell and use
@@ -197,7 +231,9 @@ kubectl port-forward svc/rag-api 8000:80         # then use localhost:8000 as ab
 
 ## Known limitation (good interview point)
 
-Ingestion runs **inside the API process**: a large PDF ties up a worker (spaCy + Gemini calls)
+Reranking costs about 2.5 s per question for 20 candidates on Docker Desktop with 2 CPUs
+(time grows with candidates x chunk length; see `RERANK_CANDIDATES`). Ingestion also runs
+**inside the API process**: a large PDF ties up a worker (spaCy + Gemini calls)
 while it is processed, and every API pod carries the ~1 GB spaCy model. In production, ingestion
 would move to a separate worker fed by a queue, so API pods stay small and the HPA can scale them
 on query load alone. The schema is also created with `create_all` (no migrations yet); Alembic

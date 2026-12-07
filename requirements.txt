@@ -10,6 +10,8 @@ pypdf==7.3.0
 presidio-analyzer==2.2.366
 presidio-anonymizer==2.2.366
 spacy==3.8.18
+# Cross-encoder reranker on ONNX Runtime (no torch); model pinned in app/reranker_model.py
+fastembed==0.9.1
 en_core_web_lg @ https://github.com/explosion/spacy-models/releases/download/en_core_web_lg-3.8.0/en_core_web_lg-3.8.0-py3-none-any.whl
 pytest
 httpx

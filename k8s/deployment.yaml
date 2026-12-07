@@ -32,8 +32,8 @@ spec:
                 secretKeyRef:      # key comes from a Secret, never hard-coded
                   name: rag-secrets
                   key: gemini-api-key
-            - name: RAG_MIN_SIMILARITY
-              value: "0.65"
+            - name: RAG_MIN_RERANK_SCORE           # provisional; calibrated in Step 5
+              value: "0.0"
           resources:
             requests:              # what the scheduler reserves; HPA % is measured against this
               cpu: "250m"
