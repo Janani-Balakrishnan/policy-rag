@@ -2,9 +2,9 @@
 Tiny RAG API with a real "not found" fallback.
 
 Flow:
-  POST /ingest  -> redact PII -> chunk -> embed (RETRIEVAL_DOCUMENT) -> store in PostgreSQL
+  POST /ingest  -> redact PII -> chunk -> embed (as documents) -> store in PostgreSQL
                    (the same pipeline as the PDF CLI: app/ingest.py)
-  POST /ask     -> embed question (RETRIEVAL_QUERY) -> pgvector search over documents open to
+  POST /ask     -> embed question (as a query) -> pgvector search over documents open to
                    everyone -> keep chunks above MIN_SIMILARITY -> if none: fixed NOT_FOUND
                    reply, LLM is NOT called -> else: strict grounded prompt -> Gemini ->
                    if model says NOT_FOUND: same reply
@@ -28,7 +28,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import db, pii
+from app import db, embedding_rules, pii
 from app.ingest import ingest_document
 
 # ---------------------------------------------------------------- config
@@ -40,7 +40,6 @@ from app.ingest import ingest_document
 # (embedding bug, now fixed). Kept as is until Step 5 recalibrates on real data.
 MIN_SIMILARITY = float(os.getenv("RAG_MIN_SIMILARITY", "0.65"))
 TOP_K = int(os.getenv("RAG_TOP_K", "4"))
-EMBED_MODEL = os.getenv("EMBED_MODEL", "gemini-embedding-2")
 CHAT_MODEL = os.getenv("CHAT_MODEL", "gemini-3.8-flash")
 # Used only when the main chat model is overloaded (429/503) after the SDK's own retries.
 # Set to "" to disable.
@@ -66,6 +65,7 @@ async def lifespan(app: FastAPI):
     the server starts immediately, /healthz answers at once, and /readyz reports "not ready"
     until the model is in memory. It is loaded once per process (pii.get_analyzer).
     """
+    embedding_rules.current()                   # unknown EMBED_MODEL -> clear error, no start
     engine = db.make_engine(os.environ["DATABASE_URL"])
     await db.init_schema(engine)
     app.state.engine = engine
@@ -124,6 +124,9 @@ def normalise(m: np.ndarray) -> np.ndarray:
 def embed(texts: List[str], task_type: str) -> np.ndarray:
     """Embed texts with Gemini. task_type: RETRIEVAL_DOCUMENT or RETRIEVAL_QUERY.
 
+    Callers pass text already formatted for the model (embedding_rules: document() for
+    chunks, query() for questions). task_type is sent only to models that use it.
+
     Gemini only normalises its full-size output; a shortened one (EMBED_DIM < 3072)
     must be normalised here. Cosine scores don't depend on length, but unit vectors
     keep stored data consistent and allow inner product (<#>) later.
@@ -132,17 +135,16 @@ def embed(texts: List[str], task_type: str) -> np.ndarray:
     of strings is read as the parts of ONE input and comes back as ONE combined vector.
     One Content per text gives one vector per text. /ask uses this same path.
 
-    Note: gemini-embedding-2 ignores task_type (measured: identical vectors for any type;
-    Google documents it as unsupported for this model). It is still passed so that switching
-    back to a model that honours it (gemini-embedding-001) needs no code change.
     """
     from google.genai import types
+    rules = embedding_rules.current()
     result = _gemini().models.embed_content(
-        model=EMBED_MODEL,
+        model=embedding_rules.EMBED_MODEL,
         contents=[types.Content(parts=[types.Part(text=t)]) for t in texts],
         # Ask for exactly the length of the pgvector column, so they can't drift apart.
-        config=types.EmbedContentConfig(task_type=task_type,
-                                        output_dimensionality=db.EMBED_DIM),
+        config=types.EmbedContentConfig(
+            task_type=task_type if rules.send_task_type else None,
+            output_dimensionality=db.EMBED_DIM),
     )
     return normalise(np.array([e.values for e in result.embeddings], dtype=np.float32))
 
@@ -221,7 +223,8 @@ SEARCH_ROLES = ["all"]
 
 @app.post("/ask")
 async def ask(req: AskRequest, session: AsyncSession = Depends(get_session)):
-    query = (await asyncio.to_thread(embed, [req.question], "RETRIEVAL_QUERY"))[0]
+    question = embedding_rules.current().query(req.question)   # prefixed for embedding only
+    query = (await asyncio.to_thread(embed, [question], "RETRIEVAL_QUERY"))[0]
     top = await db.search(session, query, TOP_K, roles=SEARCH_ROLES)
     hits = [h for h in top if h[3] >= MIN_SIMILARITY]
     scores = [round(h[3], 3) for h in top]         # returned every time, to help calibrate

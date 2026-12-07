@@ -21,11 +21,16 @@ Other details:
   ONE input, returning ONE vector. Until that was fixed only the first chunk of every document
   was stored. Ingestion now fails if the vector count differs from the text count, and the CLI
   compares stored chunks with produced chunks.
-- **Task types are ignored by this model.** The code still passes `RETRIEVAL_DOCUMENT` for chunks
-  and `RETRIEVAL_QUERY` for questions, but measured vectors are identical for any task type
-  (cosine 1.0000). Google documents `task_type` as unsupported for `gemini-embedding-2`: the
-  task goes into the text as a prefix instead (`task: search result | query: ...` for questions,
-  `title: none | text: ...` for chunks). Not done yet: it changes every stored vector.
+- **Task prefixes instead of task types.** `gemini-embedding-2` ignores the `task_type` field
+  (measured: identical vectors for every type; Google documents it as unsupported). The task
+  goes into the text instead:
+  - chunks: `title: <filename> | text: <chunk>` (the real filename gives document context)
+  - questions: `task: search result | query: <question>`
+
+  The prefix is only what the model sees; stored chunks stay unprefixed. The rules live in one
+  place, `app/embedding_rules.py`, chosen by `EMBED_MODEL`: `gemini-embedding-001` gets no
+  prefix and the `task_type` field instead. An unknown model stops the API and the CLI at
+  startup. Changing the model or a template changes every vector: re-ingest with `--force`.
 - Temperature 0.2; document text wrapped in delimiters and treated as data (prompt-injection defence)
 - Models (env vars): `EMBED_MODEL` (gemini-embedding-2), `CHAT_MODEL` (gemini-3.8-flash), `CHAT_FALLBACK_MODEL` (gemini-3.1-flash-lite, used when the main model is overloaded)
 - Embedding length `EMBED_DIM` (default 768) is both the pgvector column size and the
@@ -38,7 +43,7 @@ Other details:
 - Gemini errors return a clean 503 with `Retry-After` instead of a 500
 - `/ask` always returns the top-k `scores`, and a `reason` (`below_threshold` or `model_not_found`) when not found
 
-> **The 0.65 threshold was measured on broken data:** at the time only the first chunk of each
+> **The 0.65 threshold was measured on broken data** (and before the task prefixes): only the first chunk of each
 > document was stored. It is kept on purpose for now and will be recalibrated in Step 5 with the
 > real policy PDFs and the 30 evaluation questions.
 
@@ -83,12 +88,14 @@ app/main.py           FastAPI app: /ingest, /ask, /healthz, /readyz
 app/db.py             `documents` + `chunks` tables, replace_document() / search() with pgvector
 app/ingest.py         PDF pipeline + CLI: extract, redact, chunk per page, embed in batches
 app/pii.py            Presidio setup, custom recognizers, redact()
+app/embedding_rules.py  per-model text prefixes / task_type for embeddings
 app/pii_allowlist.json  text that must survive redaction (config, not code)
 sample_docs/          fictional policy PDFs + manifest.json (filename -> allowed_roles)
 tests/conftest.py     test database setup (real Postgres, database `policy_rag_test`)
 tests/test_main.py    API tests, run without an API key (embeddings and LLM are faked)
 tests/test_db.py      vector-store tests against pgvector
 tests/test_pii.py     redaction tests (real Presidio + spaCy)
+tests/test_embedding_rules.py  prefix rules per model
 tests/test_ingest.py  extraction, chunking, manifest and full-pipeline tests on the sample PDFs
 docker-compose.yml    PostgreSQL 16 + pgvector, and the API
 db/init/              SQL run once when the database volume is created
@@ -115,7 +122,7 @@ Tests need only the database container (they use a separate database, `policy_ra
 python -m venv .venv; .venv\Scripts\activate
 pip install -r requirements.txt
 docker compose up -d db
-python -m pytest -q                                    # 95 passed (DB tests skip if Postgres is down)
+python -m pytest -q                                    # 107 passed (DB tests skip if Postgres is down)
 ```
 
 To run the API outside Docker (e.g. with `--reload`), set the variables in your shell and use

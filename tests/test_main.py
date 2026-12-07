@@ -9,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import app.main as rag
-from app import db
+from app import db, embedding_rules
 
 VOCAB = ["leave", "annual", "days", "sick", "salary", "laptop", "policy", "holiday", "travel"]
 
@@ -316,7 +316,7 @@ def test_embed_sends_one_content_per_text(fake_gemini):
     assert all(isinstance(c, types.Content) for c in call["contents"])
     assert [c.parts[0].text for c in call["contents"]] == ["first chunk", "second chunk",
                                                            "third chunk"]
-    assert call["config"].task_type == "RETRIEVAL_DOCUMENT"
+    assert call["config"].task_type is None          # gemini-embedding-2 ignores it
     assert call["config"].output_dimensionality == db.EMBED_DIM
     assert vectors.shape == (3, db.EMBED_DIM)
     assert np.allclose(np.linalg.norm(vectors, axis=1), 1.0)     # normalised: (3,4) -> (.6,.8)
@@ -331,4 +331,30 @@ def test_ask_embeds_the_question_as_a_query(client, monkeypatch):
 
     monkeypatch.setattr(rag, "embed", recording_embed)
     client.post("/ask", json={"question": "How many leave days?"})
-    assert calls == [(["How many leave days?"], "RETRIEVAL_QUERY")]
+    assert calls == [(["task: search result | query: How many leave days?"], "RETRIEVAL_QUERY")]
+
+
+def test_embed_sends_task_type_only_to_models_that_use_it(fake_gemini, monkeypatch):
+    monkeypatch.setattr(embedding_rules, "EMBED_MODEL", "gemini-embedding-001")
+    rag.embed(["a chunk"], "RETRIEVAL_DOCUMENT")
+    call = fake_gemini.calls[0]
+    assert call["model"] == "gemini-embedding-001"
+    assert call["config"].task_type == "RETRIEVAL_DOCUMENT"
+    assert call["contents"][0].parts[0].text == "a chunk"            # no prefix for 001
+
+
+def test_ask_sends_the_plain_question_to_gemini_embedding_001(client, monkeypatch):
+    calls = []
+    monkeypatch.setattr(embedding_rules, "EMBED_MODEL", "gemini-embedding-001")
+    monkeypatch.setattr(rag, "embed", lambda texts, task: calls.append(list(texts))
+                        or fake_embed(texts, task))
+    client.post("/ask", json={"question": "How many leave days?"})
+    assert calls == [["How many leave days?"]]
+
+
+def test_unknown_embedding_model_stops_startup(db_url, monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", db_url)
+    monkeypatch.setattr(embedding_rules, "EMBED_MODEL", "text-embedding-made-up")
+    with pytest.raises(ValueError, match="'text-embedding-made-up' has no embedding rules"):
+        with TestClient(rag.app):
+            pass

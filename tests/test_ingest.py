@@ -78,6 +78,7 @@ def test_embedding_that_returns_too_few_vectors_fails_loudly():
 import asyncio
 import json
 import logging
+import os
 import shutil
 import zlib
 
@@ -281,6 +282,32 @@ def test_too_few_vectors_writes_nothing_and_keeps_the_old_version(db_url, docs_d
     with pytest.raises(ValueError, match="vectors for"):      # failed replace: old one stays
         run_ingest(db_url, docs_dir, embed_fn=too_few_embed)
     assert stored_rows(db_url) == good
+
+
+def test_model_sees_prefixed_chunks_but_database_stores_plain_ones(db_url, docs_dir):
+    shutil.copy(LEAVE_PDF, docs_dir / "leave.pdf")
+    write_manifest(docs_dir, {"leave.pdf": ["all"]})
+    sent = []
+
+    def recording_embed(texts, task_type):
+        sent.extend(texts)
+        return fake_embed(texts, task_type)
+
+    run_ingest(db_url, docs_dir, embed_fn=recording_embed)
+    stored = [content for *_, content in stored_rows(db_url)]
+    prefix = "title: leave.pdf | text: "
+
+    assert sent and all(t.startswith(prefix) for t in sent)
+    assert [t[len(prefix):] for t in sent] == stored          # same chunks, same order
+    assert not any(c.startswith("title:") for c in stored)
+
+
+def test_cli_rejects_an_unknown_embedding_model(cli_env, capsys, monkeypatch):
+    from app import embedding_rules
+    monkeypatch.setattr(embedding_rules, "EMBED_MODEL", "made-up-model")
+    assert ingest.main([str(cli_env)]) == 1
+    assert "'made-up-model' has no embedding rules" in capsys.readouterr().err
+    assert stored_rows(os.environ["DATABASE_URL"]) == []      # nothing ingested
 
 
 def test_pdf_missing_from_manifest_fails_before_anything_is_written(db_url, docs_dir):

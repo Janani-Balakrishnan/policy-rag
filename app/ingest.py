@@ -24,7 +24,7 @@ import numpy as np
 from pypdf import PdfReader
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app import db, pii
+from app import db, embedding_rules, pii
 
 log = logging.getLogger(__name__)
 
@@ -143,7 +143,11 @@ async def ingest_document(session: AsyncSession, *, filename: str, pages: List[s
     if not chunks:
         raise ValueError(f"{filename}: no text found")
     # Embed BEFORE touching the database: if Gemini fails, the stored version stays as it was.
-    vectors = await asyncio.to_thread(embed_in_batches, [c for _, c in chunks], embed_fn)
+    # The model sees "title: <filename> | text: <chunk>" (for gemini-embedding-2); the database
+    # stores the chunk alone.
+    rules = embedding_rules.current()
+    texts = [rules.document(filename, chunk) for _, chunk in chunks]
+    vectors = await asyncio.to_thread(embed_in_batches, texts, embed_fn)
 
     replaced = await db.replace_document(
         session, filename=filename, content_hash=content_hash, allowed_roles=allowed_roles,
@@ -250,8 +254,9 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     try:
-        load_manifest(args.directory)                   # fail fast, before loading spaCy
-    except ManifestError as e:
+        embedding_rules.current()                       # fail fast on an unknown EMBED_MODEL
+        load_manifest(args.directory)                   # ... or manifest, before loading spaCy
+    except ValueError as e:                             # ManifestError is a ValueError too
         print(f"error: {e}", file=sys.stderr)
         return 1
     reports = asyncio.run(_main_async(args.directory, args.force))
