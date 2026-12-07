@@ -12,7 +12,7 @@ from typing import List, Tuple
 
 import numpy as np
 from pgvector.sqlalchemy import Vector
-from sqlalchemy import DateTime, String, Text, func, select, text
+from sqlalchemy import DateTime, String, Text, delete, func, select, text
 from sqlalchemy.ext.asyncio import (AsyncEngine, AsyncSession, async_sessionmaker,
                                     create_async_engine)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -55,14 +55,23 @@ def make_sessionmaker(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
 
 
 # ---------------------------------------------------------------- vector store
-async def add_chunks(session: AsyncSession, source: str, chunks: List[str],
-                     vectors: np.ndarray) -> None:
-    """Store one row per chunk, in a single transaction (all chunks or none)."""
+async def replace_chunks(session: AsyncSession, source: str, chunks: List[str],
+                         vectors: np.ndarray) -> int:
+    """Make `chunks` the only rows for `source`. Returns how many old rows were removed.
+
+    Delete + insert happen in one transaction: readers see either the old version
+    or the new one, never a mix, and a failure rolls back to the old version.
+    """
+    # Serialise ingests of the SAME source: without this, two concurrent requests could
+    # both delete, then both insert, leaving duplicates. The lock is released at commit.
+    await session.execute(select(func.pg_advisory_xact_lock(func.hashtext(source))))
+    removed = await session.execute(delete(Chunk).where(Chunk.source == source))
     session.add_all(
         Chunk(source=source, chunk_index=i, content=c, embedding=v)
         for i, (c, v) in enumerate(zip(chunks, vectors))
     )
     await session.commit()
+    return removed.rowcount
 
 
 async def search(session: AsyncSession, query: np.ndarray, k: int) -> List[Tuple[str, str, float]]:

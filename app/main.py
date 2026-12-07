@@ -183,9 +183,10 @@ async def ingest(req: IngestRequest, session: AsyncSession = Depends(get_session
     chunks = chunk_text(req.text)
     if not chunks:
         raise HTTPException(status_code=400, detail="Document has no text")
+    # Embed BEFORE touching the database: if Gemini fails, the old chunks stay as they were.
     vectors = await asyncio.to_thread(embed, chunks, "RETRIEVAL_DOCUMENT")
-    await db.add_chunks(session, req.source, chunks, vectors)
-    return {"source": req.source, "chunks_added": len(chunks),
+    replaced = await db.replace_chunks(session, req.source, chunks, vectors)
+    return {"source": req.source, "chunks_added": len(chunks), "chunks_replaced": replaced,
             "total_chunks": await db.count_chunks(session)}
 
 

@@ -158,3 +158,37 @@ def test_documents_survive_restart(db_url, monkeypatch):
 
     assert body["grounded"] is True
     assert body["sources"] == ["leave-policy.pdf"]
+
+
+LEAVE_V1 = "Annual leave policy: employees get 24 annual leave days."
+LEAVE_V2 = "Annual leave policy: employees get 30 annual leave days."
+
+
+def test_reingest_same_source_replaces_old_chunks(client, monkeypatch):
+    prompts = []
+    monkeypatch.setattr(rag, "generate", lambda p: prompts.append(p) or "30 days [Source 1].")
+
+    first = client.post("/ingest", json={"source": "leave-policy.pdf", "text": LEAVE_V1}).json()
+    second = client.post("/ingest", json={"source": "leave-policy.pdf", "text": LEAVE_V2}).json()
+    client.post("/ask", json={"question": "How many annual leave days?"})
+
+    assert first["chunks_replaced"] == 0
+    assert second["chunks_replaced"] == 1
+    assert second["total_chunks"] == 1                # not 2: the old version is gone
+    assert "30 annual" in prompts[0] and "24 annual" not in prompts[0]
+
+
+def test_failed_reingest_keeps_old_version(client, monkeypatch):
+    client.post("/ingest", json={"source": "leave-policy.pdf", "text": LEAVE_V1})
+
+    def broken_embed(texts, task_type):
+        raise _overloaded()
+
+    monkeypatch.setattr(rag, "embed", broken_embed)
+    r = client.post("/ingest", json={"source": "leave-policy.pdf", "text": LEAVE_V2})
+    monkeypatch.setattr(rag, "embed", fake_embed)
+    monkeypatch.setattr(rag, "generate", lambda p: p)     # echo the prompt back
+
+    assert r.status_code == 503
+    answer = client.post("/ask", json={"question": "How many annual leave days?"}).json()["answer"]
+    assert "24 annual" in answer                          # old chunks still there

@@ -33,7 +33,7 @@ and look at the `scores` returned. Pick a threshold between the two groups. Don'
 
 ```
 app/main.py           FastAPI app: /ingest, /ask, /healthz, /readyz
-app/db.py             SQLAlchemy async engine, `chunks` table, add_chunks() / search() with pgvector
+app/db.py             SQLAlchemy async engine, `chunks` table, replace_chunks() / search() with pgvector
 tests/conftest.py     test database setup (real Postgres, database `policy_rag_test`)
 tests/test_main.py    API tests, run without an API key (embeddings and LLM are faked)
 tests/test_db.py      vector-store tests against pgvector
