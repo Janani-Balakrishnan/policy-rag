@@ -1,0 +1,128 @@
+"""
+Tests run WITHOUT a Gemini key: embed() and generate() are replaced with fakes.
+The fake embedding is a bag-of-words over a small vocabulary, so related text
+gets high cosine similarity and unrelated text gets ~0.
+"""
+
+import numpy as np
+import pytest
+from fastapi.testclient import TestClient
+
+import app.main as rag
+
+VOCAB = ["leave", "annual", "days", "sick", "salary", "laptop", "policy", "holiday", "travel"]
+
+
+def fake_embed(texts, task_type):
+    rows = []
+    for t in texts:
+        words = t.lower().split()
+        rows.append([sum(w.strip(".,?") == v for w in words) for v in VOCAB])
+    return np.array(rows, dtype=np.float32)
+
+
+@pytest.fixture
+def client(monkeypatch):
+    rag.STORE.update({"chunks": [], "sources": [], "vectors": None})
+    monkeypatch.setattr(rag, "embed", fake_embed)
+    return TestClient(rag.app)
+
+
+def test_chunking_overlaps():
+    text = " ".join(f"w{i}" for i in range(450))
+    chunks = rag.chunk_text(text, size=200, overlap=30)
+    assert len(chunks) == 3
+    assert chunks[0].split()[-30:] == chunks[1].split()[:30]   # 30-word overlap
+    assert chunks[-1].split()[-1] == "w449"                     # nothing lost at the end
+
+
+def test_not_found_skips_llm(client, monkeypatch):
+    calls = []
+    monkeypatch.setattr(rag, "generate", lambda p: calls.append(p) or "should not be used")
+    client.post("/ingest", json={"source": "leave-policy.pdf",
+                                 "text": "Annual leave policy: employees get 24 annual leave days."})
+
+    r = client.post("/ask", json={"question": "What laptop do I get?"})
+
+    assert r.json()["answer"] == rag.NOT_FOUND_MESSAGE
+    assert r.json()["grounded"] is False
+    assert calls == []          # LLM never called
+
+
+def test_empty_store_returns_not_found(client, monkeypatch):
+    monkeypatch.setattr(rag, "generate", lambda p: pytest.fail("LLM must not be called"))
+    r = client.post("/ask", json={"question": "How many leave days?"})
+    assert r.json()["answer"] == rag.NOT_FOUND_MESSAGE
+
+
+def test_found_answer_with_sources(client, monkeypatch):
+    monkeypatch.setattr(rag, "generate", lambda p: "You get 24 annual leave days [Source 1].")
+    client.post("/ingest", json={"source": "leave-policy.pdf",
+                                 "text": "Annual leave policy: employees get 24 annual leave days."})
+
+    r = client.post("/ask", json={"question": "How many annual leave days?"})
+    body = r.json()
+
+    assert body["grounded"] is True
+    assert body["sources"] == ["leave-policy.pdf"]
+    assert "24" in body["answer"]
+
+
+def test_model_not_found_token_is_converted(client, monkeypatch):
+    monkeypatch.setattr(rag, "generate", lambda p: "NOT_FOUND")
+    client.post("/ingest", json={"source": "leave-policy.pdf",
+                                 "text": "Annual leave policy: employees get 24 annual leave days."})
+
+    r = client.post("/ask", json={"question": "Is annual leave paid at double salary?"})
+
+    assert r.json()["answer"] == rag.NOT_FOUND_MESSAGE
+    assert r.json()["grounded"] is False
+
+
+def _overloaded():
+    return rag.genai_errors.ServerError(
+        503, {"error": {"code": 503, "message": "high demand", "status": "UNAVAILABLE"}})
+
+
+def test_reason_and_scores_on_not_found(client, monkeypatch):
+    monkeypatch.setattr(rag, "generate", lambda p: pytest.fail("LLM must not be called"))
+    client.post("/ingest", json={"source": "leave-policy.pdf",
+                                 "text": "Annual leave policy: employees get 24 annual leave days."})
+    body = client.post("/ask", json={"question": "What laptop do I get?"}).json()
+    assert body["reason"] == "below_threshold"
+    assert body["scores"] == [0.0]          # scores shown even when nothing passes
+
+
+def test_fallback_model_used_when_main_model_overloaded(monkeypatch):
+    used = []
+
+    def fake_generate_with(model, prompt):
+        used.append(model)
+        if model == rag.CHAT_MODEL:
+            raise _overloaded()
+        return "answer from fallback"
+
+    monkeypatch.setattr(rag, "_generate_with", fake_generate_with)
+    assert rag.generate("prompt") == "answer from fallback"
+    assert used == [rag.CHAT_MODEL, rag.CHAT_FALLBACK_MODEL]
+
+
+def test_gemini_outage_returns_503_not_500(client, monkeypatch):
+    def always_overloaded(model, prompt):
+        raise _overloaded()
+
+    monkeypatch.setattr(rag, "_generate_with", always_overloaded)
+    client.post("/ingest", json={"source": "leave-policy.pdf",
+                                 "text": "Annual leave policy: employees get 24 annual leave days."})
+    r = client.post("/ask", json={"question": "How many annual leave days?"})
+    assert r.status_code == 503
+    assert r.headers["Retry-After"] == "10"
+    assert r.json()["upstream_status"] == 503
+
+
+def test_probes(client, monkeypatch):
+    assert client.get("/healthz").status_code == 200
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    assert client.get("/readyz").status_code == 503
+    monkeypatch.setenv("GEMINI_API_KEY", "x")
+    assert client.get("/readyz").status_code == 200

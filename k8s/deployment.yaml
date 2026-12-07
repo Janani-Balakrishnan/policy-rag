@@ -1,0 +1,55 @@
+# Deployment: keeps N copies (pods) of the RAG API running and replaces them on updates.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rag-api
+  labels:
+    app: rag-api
+spec:
+  replicas: 2                      # start with 2 pods; the HPA changes this under load
+  selector:
+    matchLabels:
+      app: rag-api                 # which pods this Deployment manages
+  strategy:
+    type: RollingUpdate            # replace pods one at a time -> no downtime on deploy
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  template:
+    metadata:
+      labels:
+        app: rag-api
+    spec:
+      containers:
+        - name: rag-api
+          image: rag-demo:1.0      # local image (minikube/kind); in cloud: registry path
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+          env:
+            - name: GEMINI_API_KEY
+              valueFrom:
+                secretKeyRef:      # key comes from a Secret, never hard-coded
+                  name: rag-secrets
+                  key: gemini-api-key
+            - name: RAG_MIN_SIMILARITY
+              value: "0.65"
+          resources:
+            requests:              # what the scheduler reserves; HPA % is measured against this
+              cpu: "250m"
+              memory: "256Mi"
+            limits:                # hard ceiling; over memory limit -> container is killed
+              cpu: "1"
+              memory: "512Mi"
+          livenessProbe:           # "is it alive?" fails -> Kubernetes restarts the container
+            httpGet:
+              path: /healthz
+              port: 8000
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          readinessProbe:          # "ready for traffic?" fails -> pod removed from the Service
+            httpGet:
+              path: /readyz
+              port: 8000
+            initialDelaySeconds: 5
+            periodSeconds: 10
