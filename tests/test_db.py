@@ -74,3 +74,47 @@ def test_first_ingest_of_a_source_removes_nothing(db_url):
     removed = run_with_session(
         db_url, lambda s: db.replace_chunks(s, "new.pdf", ["x"], np.stack([vec(1)])))
     assert removed == 0
+
+
+def test_hnsw_index_exists_with_cosine_opclass(db_url):
+    async def scenario(s):
+        return await s.scalar(db.text(
+            "SELECT indexdef FROM pg_indexes WHERE indexname = 'ix_chunks_embedding_hnsw'"))
+
+    indexdef = run_with_session(db_url, scenario)
+    assert indexdef is not None
+    assert "USING hnsw" in indexdef
+    assert "vector_cosine_ops" in indexdef
+    assert "m='16'" in indexdef and "ef_construction='64'" in indexdef
+
+
+def test_search_query_can_use_hnsw_index(db_url):
+    """EXPLAIN the app's real query. Seq scans are switched off for this transaction only:
+    on a tiny table Postgres would (rightly) prefer a plain scan, which proves nothing."""
+    from sqlalchemy.dialects import postgresql
+
+    async def scenario(s):
+        await db.replace_chunks(s, "a.pdf", ["x", "y"], np.stack([vec(1, 0), vec(0, 1)]))
+        await s.execute(db.text("SET LOCAL enable_seqscan = off"))
+        sql = db.search_statement(vec(1, 0), k=4).compile(
+            dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True})
+        return "\n".join((await s.execute(db.text(f"EXPLAIN {sql}"))).scalars())
+
+    plan = run_with_session(db_url, scenario)
+    assert "ix_chunks_embedding_hnsw" in plan
+
+
+def test_startup_fails_clearly_when_embed_dim_does_not_match_table(db_url, monkeypatch):
+    import asyncio
+
+    monkeypatch.setattr(db, "EMBED_DIM", 3072)      # table in the test DB is vector(768)
+
+    async def start():
+        engine = db.make_engine(db_url)
+        try:
+            await db.init_schema(engine)
+        finally:
+            await engine.dispose()
+
+    with pytest.raises(RuntimeError, match=r"vector\(768\) but EMBED_DIM=3072"):
+        asyncio.run(start())

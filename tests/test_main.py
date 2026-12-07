@@ -192,3 +192,28 @@ def test_failed_reingest_keeps_old_version(client, monkeypatch):
     assert r.status_code == 503
     answer = client.post("/ask", json={"question": "How many annual leave days?"}).json()["answer"]
     assert "24 annual" in answer                          # old chunks still there
+
+
+def test_embed_requests_embed_dim_and_returns_unit_vectors(monkeypatch):
+    """Fake Gemini client: checks what embed() asks for and what it does with the reply."""
+    from types import SimpleNamespace
+    seen = {}
+
+    def embed_content(model, contents, config):
+        seen["dims"] = config.output_dimensionality
+        pad = [0.0] * (db.EMBED_DIM - 2)
+        return SimpleNamespace(embeddings=[
+            SimpleNamespace(values=[3.0, 4.0] + pad),      # length 5
+            SimpleNamespace(values=[0.0, 0.0] + pad),      # zero vector
+        ])
+
+    fake = SimpleNamespace(models=SimpleNamespace(embed_content=embed_content))
+    monkeypatch.setattr(rag, "_gemini", lambda: fake)
+
+    vectors = rag.embed(["a", "b"], "RETRIEVAL_DOCUMENT")
+
+    assert seen["dims"] == db.EMBED_DIM == 768
+    assert vectors.shape == (2, 768)
+    assert vectors[0][:2] == pytest.approx([0.6, 0.8])     # 3-4-5 triangle, scaled to length 1
+    assert np.linalg.norm(vectors[0]) == pytest.approx(1.0)
+    assert not np.isnan(vectors[1]).any()                  # zero stays zero, no divide-by-0

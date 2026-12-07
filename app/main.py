@@ -29,8 +29,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import db
 
 # ---------------------------------------------------------------- config
-# Calibrated for gemini-embedding-2: answerable questions scored 0.71-0.81, unrelated ones
-# 0.46-0.62. Re-calibrate whenever the embedding model or the documents change.
+# Calibrated for gemini-embedding-2 at 3072 dims: answerable questions scored 0.71-0.81,
+# unrelated ones 0.46-0.62. NOT yet re-calibrated for 768 dims: a first check gave 0.804
+# (answerable) vs 0.635 (unrelated), so unrelated scores sit close to 0.65.
+# Re-calibrate whenever the embedding model, EMBED_DIM or the documents change.
 MIN_SIMILARITY = float(os.getenv("RAG_MIN_SIMILARITY", "0.65"))
 TOP_K = int(os.getenv("RAG_TOP_K", "4"))
 CHUNK_WORDS = int(os.getenv("RAG_CHUNK_WORDS", "200"))
@@ -102,8 +104,20 @@ def _gemini():
     return _client
 
 
+def normalise(m: np.ndarray) -> np.ndarray:
+    """Scale each row to length 1 (zero rows stay zero instead of dividing by 0)."""
+    norms = np.linalg.norm(m, axis=1, keepdims=True)
+    norms[norms == 0] = 1.0
+    return m / norms
+
+
 def embed(texts: List[str], task_type: str) -> np.ndarray:
-    """Embed texts with Gemini. task_type: RETRIEVAL_DOCUMENT or RETRIEVAL_QUERY."""
+    """Embed texts with Gemini. task_type: RETRIEVAL_DOCUMENT or RETRIEVAL_QUERY.
+
+    Gemini only normalises its full-size output; a shortened one (EMBED_DIM < 3072)
+    must be normalised here. Cosine scores don't depend on length, but unit vectors
+    keep stored data consistent and allow inner product (<#>) later.
+    """
     from google.genai import types
     result = _gemini().models.embed_content(
         model=EMBED_MODEL,
@@ -112,7 +126,7 @@ def embed(texts: List[str], task_type: str) -> np.ndarray:
         config=types.EmbedContentConfig(task_type=task_type,
                                         output_dimensionality=db.EMBED_DIM),
     )
-    return np.array([e.values for e in result.embeddings], dtype=np.float32)
+    return normalise(np.array([e.values for e in result.embeddings], dtype=np.float32))
 
 
 def _generate_with(model: str, prompt: str) -> str:

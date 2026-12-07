@@ -19,10 +19,13 @@ Other details:
 - Gemini task types: `RETRIEVAL_DOCUMENT` for chunks, `RETRIEVAL_QUERY` for questions
 - Temperature 0.2; document text wrapped in delimiters and treated as data (prompt-injection defence)
 - Models (env vars): `EMBED_MODEL` (gemini-embedding-2), `CHAT_MODEL` (gemini-3.8-flash), `CHAT_FALLBACK_MODEL` (gemini-3.1-flash-lite, used when the main model is overloaded)
-- Embedding length `EMBED_DIM` (default 3072) is both the pgvector column size and the
-  `output_dimensionality` requested from Gemini. Changing it needs a new `chunks` table and a re-ingest.
-- Search is an exact scan (fine for a small corpus). HNSW on `vector` is limited to 2000 dimensions,
-  so an index will mean `halfvec` or a smaller `EMBED_DIM` (then re-calibrate the threshold).
+- Embedding length `EMBED_DIM` (default 768) is both the pgvector column size and the
+  `output_dimensionality` requested from Gemini. Shortened embeddings are normalised to length 1
+  in `embed()`. Changing `EMBED_DIM` needs a new `chunks` table and a re-ingest; the app refuses
+  to start (with a clear message) if the table and `EMBED_DIM` disagree.
+- Search uses an HNSW index (`vector_cosine_ops`, m=16, ef_construction=64): approximate
+  nearest neighbours, much faster than a full scan on large tables, with occasional misses.
+  On small tables Postgres may still choose a plain scan, which is correct and fine.
 - Gemini errors return a clean 503 with `Retry-After` instead of a 500
 - `/ask` always returns the top-k `scores`, and a `reason` (`below_threshold` or `model_not_found`) when not found
 
