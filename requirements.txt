@@ -2,5 +2,8 @@ fastapi
 uvicorn[standard]
 numpy
 google-genai
+sqlalchemy[asyncio]
+asyncpg
+pgvector
 pytest
 httpx

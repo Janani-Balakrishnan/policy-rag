@@ -1,0 +1,99 @@
+"""
+Shared test setup: a real PostgreSQL + pgvector test database.
+
+URL: TEST_DATABASE_URL if set, otherwise built from POSTGRES_USER / POSTGRES_PASSWORD
+(environment or .env) pointing at the compose database `policy_rag_test` on localhost.
+If the database can't be reached, DB tests are skipped (the URL is never printed,
+because it contains the password).
+"""
+
+import asyncio
+import os
+from pathlib import Path
+
+import pytest
+from sqlalchemy import text
+
+from app import db
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def _dotenv() -> dict:
+    """Minimal .env reader (KEY=VALUE lines), so tests need no extra dependency."""
+    path = ROOT / ".env"
+    if not path.exists():
+        return {}
+    pairs = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if line and not line.startswith("#") and "=" in line:
+            key, value = line.split("=", 1)
+            pairs[key.strip()] = value.strip()
+    return pairs
+
+
+def _test_db_url() -> str | None:
+    if os.getenv("TEST_DATABASE_URL"):
+        return os.environ["TEST_DATABASE_URL"]
+    env = {**_dotenv(), **os.environ}
+    user, password = env.get("POSTGRES_USER"), env.get("POSTGRES_PASSWORD")
+    if not (user and password):
+        return None
+    port = env.get("POSTGRES_PORT", "5432")
+    # 127.0.0.1, not "localhost": on Windows "localhost" tries IPv6 first and each
+    # connection waits for that to fail before falling back.
+    return f"postgresql+asyncpg://{user}:{password}@127.0.0.1:{port}/policy_rag_test"
+
+
+TEST_DB_URL = _test_db_url()
+
+
+async def _reset_db(url: str) -> None:
+    engine = db.make_engine(url)
+    try:
+        await db.init_schema(engine)
+        async with engine.begin() as conn:
+            await conn.execute(text("TRUNCATE chunks RESTART IDENTITY"))
+    finally:
+        await engine.dispose()
+
+
+@pytest.fixture(scope="session")
+def _db_available() -> str:
+    """Checked once per test run, so a missing database costs one timeout, not one per test."""
+    if TEST_DB_URL is None:
+        pytest.skip("No test database configured (set POSTGRES_* in .env or TEST_DATABASE_URL)")
+    try:
+        asyncio.run(_reset_db(TEST_DB_URL))
+    except (OSError, ConnectionError) as e:
+        pytest.skip(f"Test database not reachable ({type(e).__name__}); "
+                    "run: docker compose up -d db")
+    return TEST_DB_URL
+
+
+@pytest.fixture
+def db_url(_db_available) -> str:
+    """A reachable, empty test database (tables emptied before each test), or skip."""
+    asyncio.run(_reset_db(_db_available))
+    return _db_available
+
+
+def run_with_session(url: str, fn):
+    """Run `await fn(session)` on a fresh engine in its own event loop; return the result."""
+    async def main():
+        engine = db.make_engine(url)
+        try:
+            async with db.make_sessionmaker(engine)() as session:
+                return await fn(session)
+        finally:
+            await engine.dispose()
+    return asyncio.run(main())
+
+
+def vec(*values: float):
+    """A test embedding: the given values, zero-padded to the column length."""
+    import numpy as np
+    v = np.zeros(db.EMBED_DIM, dtype=np.float32)
+    v[:len(values)] = values
+    return v

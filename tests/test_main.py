@@ -9,23 +9,27 @@ import pytest
 from fastapi.testclient import TestClient
 
 import app.main as rag
+from app import db
 
 VOCAB = ["leave", "annual", "days", "sick", "salary", "laptop", "policy", "holiday", "travel"]
 
 
 def fake_embed(texts, task_type):
-    rows = []
-    for t in texts:
-        words = t.lower().split()
-        rows.append([sum(w.strip(".,?") == v for w in words) for v in VOCAB])
-    return np.array(rows, dtype=np.float32)
+    """Word counts over VOCAB, zero-padded to the pgvector column length."""
+    rows = np.zeros((len(texts), db.EMBED_DIM), dtype=np.float32)
+    for r, t in enumerate(texts):
+        words = [w.strip(".,?") for w in t.lower().split()]
+        rows[r, :len(VOCAB)] = [words.count(v) for v in VOCAB]
+    return rows
 
 
 @pytest.fixture
-def client(monkeypatch):
-    rag.STORE.update({"chunks": [], "sources": [], "vectors": None})
+def client(db_url, monkeypatch):
+    """API client on an empty test database. `with` runs the app's startup/shutdown."""
+    monkeypatch.setenv("DATABASE_URL", db_url)
     monkeypatch.setattr(rag, "embed", fake_embed)
-    return TestClient(rag.app)
+    with TestClient(rag.app) as c:
+        yield c
 
 
 def test_chunking_overlaps():
@@ -126,3 +130,31 @@ def test_probes(client, monkeypatch):
     assert client.get("/readyz").status_code == 503
     monkeypatch.setenv("GEMINI_API_KEY", "x")
     assert client.get("/readyz").status_code == 200
+
+
+def test_readyz_fails_when_database_unreachable(client, monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "x")
+    # Point the app at a port where nothing listens (connect fails immediately).
+    dead = db.make_engine("postgresql+asyncpg://u:p@127.0.0.1:1/none")
+    monkeypatch.setattr(client.app.state, "sessionmaker", db.make_sessionmaker(dead))
+
+    r = client.get("/readyz")
+
+    assert r.status_code == 503
+    assert r.json()["detail"] == "database not reachable"
+
+
+def test_documents_survive_restart(db_url, monkeypatch):
+    """The point of the move: a new app process still sees earlier ingests."""
+    monkeypatch.setenv("DATABASE_URL", db_url)
+    monkeypatch.setattr(rag, "embed", fake_embed)
+    monkeypatch.setattr(rag, "generate", lambda p: "24 days [Source 1].")
+
+    with TestClient(rag.app) as first:
+        first.post("/ingest", json={"source": "leave-policy.pdf",
+                                    "text": "Annual leave policy: employees get 24 annual leave days."})
+    with TestClient(rag.app) as second:                       # fresh startup, new engine
+        body = second.post("/ask", json={"question": "How many annual leave days?"}).json()
+
+    assert body["grounded"] is True
+    assert body["sources"] == ["leave-policy.pdf"]

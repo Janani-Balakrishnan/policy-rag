@@ -2,25 +2,31 @@
 Tiny RAG API with a real "not found" fallback.
 
 Flow:
-  POST /ingest  -> chunk text (with overlap) -> embed (RETRIEVAL_DOCUMENT) -> store in memory
-  POST /ask     -> embed question (RETRIEVAL_QUERY) -> cosine search -> keep chunks above
+  POST /ingest  -> chunk text (with overlap) -> embed (RETRIEVAL_DOCUMENT) -> store in PostgreSQL
+  POST /ask     -> embed question (RETRIEVAL_QUERY) -> pgvector cosine search -> keep chunks above
                    MIN_SIMILARITY -> if none: fixed NOT_FOUND reply, LLM is NOT called
                    -> else: strict grounded prompt -> Gemini -> if model says NOT_FOUND: same reply
   GET  /healthz -> liveness probe   (process is alive)
-  GET  /readyz  -> readiness probe  (API key configured, ready for traffic)
+  GET  /readyz  -> readiness probe  (API key set and database reachable)
 
-The vector store is a simple in-memory NumPy matrix so the retrieval logic is easy to read.
-In production this would be pgvector / a vector DB with an HNSW index.
+Chunks and embeddings live in the `chunks` table (see app/db.py). Search is an exact scan
+ordered by cosine distance; an HNSW index can be added once the corpus grows.
 """
 
+import asyncio
 import os
-from typing import List
+from contextlib import asynccontextmanager
+from typing import AsyncIterator, List
 
 import numpy as np
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from google.genai import errors as genai_errors
 from pydantic import BaseModel, Field
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app import db
 
 # ---------------------------------------------------------------- config
 # Calibrated for gemini-embedding-2: answerable questions scored 0.71-0.81, unrelated ones
@@ -44,7 +50,28 @@ NOT_FOUND_MESSAGE = (
     "Try rephrasing, or add a document that covers it."
 )
 
-app = FastAPI(title="Tiny RAG demo")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Startup: connect to Postgres and make sure the schema exists. Shutdown: close the pool.
+
+    The engine is created here (not at import) so it belongs to the server's event loop.
+    """
+    engine = db.make_engine(os.environ["DATABASE_URL"])
+    await db.init_schema(engine)
+    app.state.engine = engine
+    app.state.sessionmaker = db.make_sessionmaker(engine)
+    yield
+    await engine.dispose()
+
+
+app = FastAPI(title="Tiny RAG demo", lifespan=lifespan)
+
+
+async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
+    """One database session per request, closed when the request ends."""
+    async with request.app.state.sessionmaker() as session:
+        yield session
 
 
 @app.exception_handler(genai_errors.APIError)
@@ -60,10 +87,6 @@ def gemini_error_handler(request: Request, exc: genai_errors.APIError):
             "upstream_status": exc.code,
         },
     )
-
-# ---------------------------------------------------------------- in-memory store
-STORE = {"chunks": [], "sources": [], "vectors": None}  # vectors: (n, d) normalised matrix
-
 
 # ---------------------------------------------------------------- Gemini calls
 _client = None
@@ -85,7 +108,9 @@ def embed(texts: List[str], task_type: str) -> np.ndarray:
     result = _gemini().models.embed_content(
         model=EMBED_MODEL,
         contents=texts,
-        config=types.EmbedContentConfig(task_type=task_type),
+        # Ask for exactly the length of the pgvector column, so they can't drift apart.
+        config=types.EmbedContentConfig(task_type=task_type,
+                                        output_dimensionality=db.EMBED_DIM),
     )
     return np.array([e.values for e in result.embeddings], dtype=np.float32)
 
@@ -125,22 +150,6 @@ def chunk_text(text: str, size: int = CHUNK_WORDS, overlap: int = OVERLAP_WORDS)
     return chunks
 
 
-def normalise(m: np.ndarray) -> np.ndarray:
-    norms = np.linalg.norm(m, axis=1, keepdims=True)
-    norms[norms == 0] = 1.0
-    return m / norms
-
-
-def search(question: str, k: int = TOP_K):
-    """Return the top-k [(chunk, source, similarity)], best first (threshold NOT applied)."""
-    if STORE["vectors"] is None:
-        return []
-    q = normalise(embed([question], "RETRIEVAL_QUERY"))[0]
-    sims = STORE["vectors"] @ q                    # cosine similarity (vectors are normalised)
-    order = np.argsort(-sims)[:k]
-    return [(STORE["chunks"][i], STORE["sources"][i], float(sims[i])) for i in order]
-
-
 def build_prompt(question: str, hits) -> str:
     context = "\n\n".join(
         f"[Source {n}: {src}]\n<document>\n{chunk}\n</document>"
@@ -166,21 +175,24 @@ class AskRequest(BaseModel):
     question: str
 
 
+# Gemini SDK calls are blocking; asyncio.to_thread runs them in a worker thread
+# so one slow API call doesn't stall every other request on the event loop.
+
 @app.post("/ingest")
-def ingest(req: IngestRequest):
+async def ingest(req: IngestRequest, session: AsyncSession = Depends(get_session)):
     chunks = chunk_text(req.text)
     if not chunks:
         raise HTTPException(status_code=400, detail="Document has no text")
-    vectors = normalise(embed(chunks, "RETRIEVAL_DOCUMENT"))
-    STORE["chunks"].extend(chunks)
-    STORE["sources"].extend([req.source] * len(chunks))
-    STORE["vectors"] = vectors if STORE["vectors"] is None else np.vstack([STORE["vectors"], vectors])
-    return {"source": req.source, "chunks_added": len(chunks), "total_chunks": len(STORE["chunks"])}
+    vectors = await asyncio.to_thread(embed, chunks, "RETRIEVAL_DOCUMENT")
+    await db.add_chunks(session, req.source, chunks, vectors)
+    return {"source": req.source, "chunks_added": len(chunks),
+            "total_chunks": await db.count_chunks(session)}
 
 
 @app.post("/ask")
-def ask(req: AskRequest):
-    top = search(req.question)
+async def ask(req: AskRequest, session: AsyncSession = Depends(get_session)):
+    query = (await asyncio.to_thread(embed, [req.question], "RETRIEVAL_QUERY"))[0]
+    top = await db.search(session, query, TOP_K)
     hits = [h for h in top if h[2] >= MIN_SIMILARITY]
     scores = [round(s, 3) for _, _, s in top]      # returned every time, to help calibrate
 
@@ -189,7 +201,7 @@ def ask(req: AskRequest):
         return {"answer": NOT_FOUND_MESSAGE, "sources": [], "scores": scores,
                 "grounded": False, "reason": "below_threshold"}
 
-    answer = generate(build_prompt(req.question, hits))
+    answer = await asyncio.to_thread(generate, build_prompt(req.question, hits))
 
     # Check 2: chunks passed the threshold but don't contain the answer
     if answer.strip() == NOT_FOUND_TOKEN:
@@ -211,7 +223,14 @@ def healthz():
 
 
 @app.get("/readyz")
-def readyz():
+async def readyz(request: Request):
     if not os.getenv("GEMINI_API_KEY"):
         raise HTTPException(status_code=503, detail="GEMINI_API_KEY not set")
-    return {"status": "ready", "chunks": len(STORE["chunks"])}
+    try:
+        async with request.app.state.sessionmaker() as session:
+            await session.execute(text("SELECT 1"))
+            chunks = await db.count_chunks(session)
+    except Exception:
+        # Don't echo the exception: driver errors can include the host and user.
+        raise HTTPException(status_code=503, detail="database not reachable")
+    return {"status": "ready", "chunks": chunks}

@@ -2,12 +2,14 @@
 
 A small FastAPI service: ingest text, ask questions, get cited answers from Gemini.
 If nothing relevant is retrieved, it returns a fixed "not found" reply **without calling the LLM**.
-Includes Kubernetes manifests (Deployment with probes, Service, HPA).
+Chunks and embeddings are stored in PostgreSQL with pgvector, so they survive restarts.
+Includes Docker Compose for local runs and Kubernetes manifests (Deployment with probes, Service, HPA).
 
 ## How the not-found fallback works
 
-1. **Threshold check (before the LLM):** the question is embedded and compared with every chunk
-   (cosine similarity). Only chunks with similarity ≥ `RAG_MIN_SIMILARITY` are kept.
+1. **Threshold check (before the LLM):** the question is embedded and pgvector returns the top-k
+   chunks by cosine distance (`<=>`; similarity = 1 − distance). Only chunks with similarity
+   ≥ `RAG_MIN_SIMILARITY` are kept.
    If none pass, the API returns `NOT_FOUND_MESSAGE` and the LLM is never called.
 2. **Model check (after the LLM):** if chunks pass but don't contain the answer, the prompt tells
    Gemini to reply exactly `NOT_FOUND`, which the API converts into the same fixed message.
@@ -17,6 +19,10 @@ Other details:
 - Gemini task types: `RETRIEVAL_DOCUMENT` for chunks, `RETRIEVAL_QUERY` for questions
 - Temperature 0.2; document text wrapped in delimiters and treated as data (prompt-injection defence)
 - Models (env vars): `EMBED_MODEL` (gemini-embedding-2), `CHAT_MODEL` (gemini-3.8-flash), `CHAT_FALLBACK_MODEL` (gemini-3.1-flash-lite, used when the main model is overloaded)
+- Embedding length `EMBED_DIM` (default 3072) is both the pgvector column size and the
+  `output_dimensionality` requested from Gemini. Changing it needs a new `chunks` table and a re-ingest.
+- Search is an exact scan (fine for a small corpus). HNSW on `vector` is limited to 2000 dimensions,
+  so an index will mean `halfvec` or a smaller `EMBED_DIM` (then re-calibrate the threshold).
 - Gemini errors return a clean 503 with `Retry-After` instead of a 500
 - `/ask` always returns the top-k `scores`, and a `reason` (`below_threshold` or `model_not_found`) when not found
 
@@ -27,7 +33,13 @@ and look at the `scores` returned. Pick a threshold between the two groups. Don'
 
 ```
 app/main.py           FastAPI app: /ingest, /ask, /healthz, /readyz
-tests/test_main.py    9 tests, run without an API key (embeddings and LLM are faked)
+app/db.py             SQLAlchemy async engine, `chunks` table, add_chunks() / search() with pgvector
+tests/conftest.py     test database setup (real Postgres, database `policy_rag_test`)
+tests/test_main.py    API tests, run without an API key (embeddings and LLM are faked)
+tests/test_db.py      vector-store tests against pgvector
+docker-compose.yml    PostgreSQL 16 + pgvector, and the API
+db/init/              SQL run once when the database volume is created
+.env.example          every setting, no real values
 Dockerfile
 k8s/deployment.yaml   2 replicas, rolling update, probes, resource limits, key from a Secret
 k8s/service.yaml      stable internal address + load balancing
@@ -36,12 +48,29 @@ k8s/hpa.yaml          autoscale 2-10 pods at 70% CPU
 
 ## 1. Run locally
 
-```bash
-python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-python -m pytest -q                                    # 9 passed
+Copy `.env.example` to `.env` and fill in `GEMINI_API_KEY` and `POSTGRES_PASSWORD`. Then the
+easiest way is the whole stack in Docker:
 
-export GEMINI_API_KEY=your_key                         # Windows PowerShell: $env:GEMINI_API_KEY="your_key"
+```powershell
+docker compose up -d --build                           # Postgres + API on localhost:8000
+docker compose ps                                      # db should show (healthy)
+```
+
+Tests need only the database container (they use a separate database, `policy_rag_test`):
+
+```powershell
+python -m venv .venv; .venv\Scripts\activate
+pip install -r requirements.txt
+docker compose up -d db
+python -m pytest -q                                    # 15 passed (DB tests skip if Postgres is down)
+```
+
+To run the API outside Docker (e.g. with `--reload`), set the variables in your shell and use
+`127.0.0.1` as the database host:
+
+```powershell
+$env:GEMINI_API_KEY = "your_key"
+$env:DATABASE_URL = "postgresql+asyncpg://policy_rag:<password>@127.0.0.1:5432/policy_rag"
 uvicorn app.main:app --reload
 ```
 
@@ -59,6 +88,9 @@ curl -X POST localhost:8000/ask -H "Content-Type: application/json" \
 ```
 
 ## 2. Run on Kubernetes locally (minikube)
+
+> **Not updated for Postgres yet:** the Deployment has no `DATABASE_URL`, so pods won't start
+> until a database is added to the cluster. Use Docker Compose (section 1) for now.
 
 Install Docker Desktop, `kubectl` and `minikube`, then:
 
