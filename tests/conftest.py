@@ -54,7 +54,7 @@ async def _reset_db(url: str) -> None:
     try:
         await db.init_schema(engine)
         async with engine.begin() as conn:
-            await conn.execute(text("TRUNCATE chunks RESTART IDENTITY"))
+            await conn.execute(text("TRUNCATE documents, chunks RESTART IDENTITY"))
     finally:
         await engine.dispose()
 
@@ -89,6 +89,15 @@ def run_with_session(url: str, fn):
         finally:
             await engine.dispose()
     return asyncio.run(main())
+
+
+async def add_doc(session, filename, chunks, vectors, roles=("all",), content_hash=None):
+    """Store a test document; `chunks` are plain strings (page 1) or (page, text) pairs."""
+    pairs = [c if isinstance(c, tuple) else (1, c) for c in chunks]
+    return await db.replace_document(
+        session, filename=filename, content_hash=content_hash or f"hash-of-{filename}",
+        allowed_roles=list(roles), page_count=max(p for p, _ in pairs),
+        chunks=pairs, vectors=vectors)
 
 
 def vec(*values: float):

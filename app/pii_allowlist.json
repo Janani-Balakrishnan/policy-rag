@@ -1,0 +1,32 @@
+{
+  "_comment": [
+    "Text that must survive PII redaction. Matching is case-insensitive on whitespace-normalised",
+    "text; any detection that overlaps an occurrence of an entry is kept. Keep entries specific:",
+    "a short entry protects every detection that touches it.",
+    "The names are specific to the fictional sample documents (escalation matrix contacts)."
+  ],
+  "emails": [
+    "hr@nexora.example",
+    "hrhelpdesk@nexora.example",
+    "insurance@nexora.example",
+    "hrmanager@nexora.example",
+    "hrdirector@nexora.example",
+    "privacy@nexora.example",
+    "security@nexora.example",
+    "itsupport@nexora.example",
+    "compensation@nexora.example",
+    "support@medbridge.example",
+    "grievance@crestwell.example"
+  ],
+  "names": [
+    "Kavitha Suresh",
+    "Meera Krishnan",
+    "Ramesh Narayanan"
+  ],
+  "addresses": [
+    "No. 125, Orion Business Park, Rajiv Gandhi Salai, Perungudi, Chennai, Tamil Nadu – 600096",
+    "No. 125, Orion Business Park, Rajiv Gandhi Salai, Perungudi, Chennai – 600096",
+    "No. 48, Meridian Corporate Tower, Anna Salai, Chennai – 600002",
+    "No. 72, Sterling Business Centre, Guindy, Chennai – 600032"
+  ]
+}

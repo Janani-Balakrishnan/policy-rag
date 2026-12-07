@@ -2,18 +2,20 @@
 Tiny RAG API with a real "not found" fallback.
 
 Flow:
-  POST /ingest  -> chunk text (with overlap) -> embed (RETRIEVAL_DOCUMENT) -> store in PostgreSQL
-  POST /ask     -> embed question (RETRIEVAL_QUERY) -> pgvector cosine search -> keep chunks above
-                   MIN_SIMILARITY -> if none: fixed NOT_FOUND reply, LLM is NOT called
-                   -> else: strict grounded prompt -> Gemini -> if model says NOT_FOUND: same reply
-  GET  /healthz -> liveness probe   (process is alive)
-  GET  /readyz  -> readiness probe  (API key set and database reachable)
+  POST /ingest  -> redact PII -> chunk -> embed (RETRIEVAL_DOCUMENT) -> store in PostgreSQL
+                   (the same pipeline as the PDF CLI: app/ingest.py)
+  POST /ask     -> embed question (RETRIEVAL_QUERY) -> pgvector search over documents open to
+                   everyone -> keep chunks above MIN_SIMILARITY -> if none: fixed NOT_FOUND
+                   reply, LLM is NOT called -> else: strict grounded prompt -> Gemini ->
+                   if model says NOT_FOUND: same reply
+  GET  /healthz -> liveness probe   (process is alive; never waits for anything)
+  GET  /readyz  -> readiness probe  (API key set, PII model loaded, database reachable)
 
-Chunks and embeddings live in the `chunks` table (see app/db.py). Search is an exact scan
-ordered by cosine distance; an HNSW index can be added once the corpus grows.
+Documents and chunks live in PostgreSQL (see app/db.py); search uses an HNSW index.
 """
 
 import asyncio
+import hashlib
 import os
 from contextlib import asynccontextmanager
 from typing import AsyncIterator, List
@@ -26,17 +28,18 @@ from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import db
+from app import db, pii
+from app.ingest import ingest_document
 
 # ---------------------------------------------------------------- config
 # Calibrated for gemini-embedding-2 at 3072 dims: answerable questions scored 0.71-0.81,
 # unrelated ones 0.46-0.62. NOT yet re-calibrated for 768 dims: a first check gave 0.804
 # (answerable) vs 0.635 (unrelated), so unrelated scores sit close to 0.65.
 # Re-calibrate whenever the embedding model, EMBED_DIM or the documents change.
+# All of these numbers were measured while only the first chunk of each document was stored
+# (embedding bug, now fixed). Kept as is until Step 5 recalibrates on real data.
 MIN_SIMILARITY = float(os.getenv("RAG_MIN_SIMILARITY", "0.65"))
 TOP_K = int(os.getenv("RAG_TOP_K", "4"))
-CHUNK_WORDS = int(os.getenv("RAG_CHUNK_WORDS", "200"))
-OVERLAP_WORDS = int(os.getenv("RAG_OVERLAP_WORDS", "30"))       # ~15% overlap
 EMBED_MODEL = os.getenv("EMBED_MODEL", "gemini-embedding-2")
 CHAT_MODEL = os.getenv("CHAT_MODEL", "gemini-3.8-flash")
 # Used only when the main chat model is overloaded (429/503) after the SDK's own retries.
@@ -55,15 +58,22 @@ NOT_FOUND_MESSAGE = (
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Startup: connect to Postgres and make sure the schema exists. Shutdown: close the pool.
+    """Startup: connect to Postgres, make sure the schema exists, and start loading the PII
+    model. Shutdown: close the pool.
 
     The engine is created here (not at import) so it belongs to the server's event loop.
+    The spaCy model takes seconds to load, so it loads in a worker thread in the background:
+    the server starts immediately, /healthz answers at once, and /readyz reports "not ready"
+    until the model is in memory. It is loaded once per process (pii.get_analyzer).
     """
     engine = db.make_engine(os.environ["DATABASE_URL"])
     await db.init_schema(engine)
     app.state.engine = engine
     app.state.sessionmaker = db.make_sessionmaker(engine)
+    loading = asyncio.create_task(asyncio.to_thread(pii.get_analyzer))
+    app.state.pii_loading = loading                  # /readyz looks at it
     yield
+    await asyncio.wait([loading])                    # a thread can't be cancelled; let it end
     await engine.dispose()
 
 
@@ -117,11 +127,19 @@ def embed(texts: List[str], task_type: str) -> np.ndarray:
     Gemini only normalises its full-size output; a shortened one (EMBED_DIM < 3072)
     must be normalised here. Cosine scores don't depend on length, but unit vectors
     keep stored data consistent and allow inner product (<#>) later.
+
+    Each text is wrapped in its own Content. gemini-embedding-2 is multimodal: a plain list
+    of strings is read as the parts of ONE input and comes back as ONE combined vector.
+    One Content per text gives one vector per text. /ask uses this same path.
+
+    Note: gemini-embedding-2 ignores task_type (measured: identical vectors for any type;
+    Google documents it as unsupported for this model). It is still passed so that switching
+    back to a model that honours it (gemini-embedding-001) needs no code change.
     """
     from google.genai import types
     result = _gemini().models.embed_content(
         model=EMBED_MODEL,
-        contents=texts,
+        contents=[types.Content(parts=[types.Part(text=t)]) for t in texts],
         # Ask for exactly the length of the pgvector column, so they can't drift apart.
         config=types.EmbedContentConfig(task_type=task_type,
                                         output_dimensionality=db.EMBED_DIM),
@@ -150,24 +168,11 @@ def generate(prompt: str) -> str:
 
 
 # ---------------------------------------------------------------- helpers
-def chunk_text(text: str, size: int = CHUNK_WORDS, overlap: int = OVERLAP_WORDS) -> List[str]:
-    """Split into word chunks of `size` with `overlap` words shared between neighbours."""
-    words = text.split()
-    if not words:
-        return []
-    step = max(size - overlap, 1)
-    chunks = []
-    for start in range(0, len(words), step):
-        chunks.append(" ".join(words[start:start + size]))
-        if start + size >= len(words):
-            break
-    return chunks
-
 
 def build_prompt(question: str, hits) -> str:
     context = "\n\n".join(
-        f"[Source {n}: {src}]\n<document>\n{chunk}\n</document>"
-        for n, (chunk, src, _) in enumerate(hits, 1)
+        f"[Source {n}: {filename}, page {page}]\n<document>\n{chunk}\n</document>"
+        for n, (chunk, filename, page, _) in enumerate(hits, 1)
     )
     return (
         "You answer questions using ONLY the documents below.\n"
@@ -183,6 +188,8 @@ def build_prompt(question: str, hits) -> str:
 class IngestRequest(BaseModel):
     source: str = Field(..., description="Document name, used for citations")
     text: str
+    allowed_roles: List[str] = Field(default_factory=lambda: ["all"], min_length=1,
+                                     description="Who may read it; default: everyone")
 
 
 class AskRequest(BaseModel):
@@ -194,22 +201,30 @@ class AskRequest(BaseModel):
 
 @app.post("/ingest")
 async def ingest(req: IngestRequest, session: AsyncSession = Depends(get_session)):
-    chunks = chunk_text(req.text)
-    if not chunks:
-        raise HTTPException(status_code=400, detail="Document has no text")
-    # Embed BEFORE touching the database: if Gemini fails, the old chunks stay as they were.
-    vectors = await asyncio.to_thread(embed, chunks, "RETRIEVAL_DOCUMENT")
-    replaced = await db.replace_chunks(session, req.source, chunks, vectors)
-    return {"source": req.source, "chunks_added": len(chunks), "chunks_replaced": replaced,
-            "total_chunks": await db.count_chunks(session)}
+    """Plain text is treated as a one-page document and goes through the same pipeline
+    (and the same PII redaction) as the PDFs."""
+    try:
+        report = await ingest_document(
+            session, filename=req.source, pages=[req.text],
+            content_hash=hashlib.sha256(req.text.encode("utf-8")).hexdigest(),
+            allowed_roles=req.allowed_roles, embed_fn=embed)
+    except ValueError as e:                              # no text, or a duplicate under a new name
+        raise HTTPException(status_code=400, detail=str(e))
+    return {"source": req.source, "status": report.status, "chunks": report.chunks,
+            "redactions": dict(report.redactions), "total_chunks": await db.count_chunks(session)}
+
+
+# Until callers have authenticated roles, /ask only searches documents open to everyone,
+# so HR-only documents are never returned through this endpoint.
+SEARCH_ROLES = ["all"]
 
 
 @app.post("/ask")
 async def ask(req: AskRequest, session: AsyncSession = Depends(get_session)):
     query = (await asyncio.to_thread(embed, [req.question], "RETRIEVAL_QUERY"))[0]
-    top = await db.search(session, query, TOP_K)
-    hits = [h for h in top if h[2] >= MIN_SIMILARITY]
-    scores = [round(s, 3) for _, _, s in top]      # returned every time, to help calibrate
+    top = await db.search(session, query, TOP_K, roles=SEARCH_ROLES)
+    hits = [h for h in top if h[3] >= MIN_SIMILARITY]
+    scores = [round(h[3], 3) for h in top]         # returned every time, to help calibrate
 
     # Check 1: nothing relevant retrieved -> fixed reply, LLM not called
     if not hits:
@@ -223,7 +238,7 @@ async def ask(req: AskRequest, session: AsyncSession = Depends(get_session)):
         return {"answer": NOT_FOUND_MESSAGE, "sources": [], "scores": scores,
                 "grounded": False, "reason": "model_not_found"}
 
-    sources = sorted({src for _, src, _ in hits})
+    sources = sorted({f"{filename} p.{page}" for _, filename, page, _ in hits})
     return {
         "answer": answer,
         "sources": sources,
@@ -241,6 +256,11 @@ def healthz():
 async def readyz(request: Request):
     if not os.getenv("GEMINI_API_KEY"):
         raise HTTPException(status_code=503, detail="GEMINI_API_KEY not set")
+    if not pii.is_loaded():
+        loading = request.app.state.pii_loading
+        failed = loading.done() and loading.exception() is not None
+        raise HTTPException(status_code=503,
+                            detail="PII model failed to load" if failed else "PII model loading")
     try:
         async with request.app.state.sessionmaker() as session:
             await session.execute(text("SELECT 1"))

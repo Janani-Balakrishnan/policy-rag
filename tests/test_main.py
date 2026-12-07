@@ -32,14 +32,6 @@ def client(db_url, monkeypatch):
         yield c
 
 
-def test_chunking_overlaps():
-    text = " ".join(f"w{i}" for i in range(450))
-    chunks = rag.chunk_text(text, size=200, overlap=30)
-    assert len(chunks) == 3
-    assert chunks[0].split()[-30:] == chunks[1].split()[:30]   # 30-word overlap
-    assert chunks[-1].split()[-1] == "w449"                     # nothing lost at the end
-
-
 def test_not_found_skips_llm(client, monkeypatch):
     calls = []
     monkeypatch.setattr(rag, "generate", lambda p: calls.append(p) or "should not be used")
@@ -68,7 +60,7 @@ def test_found_answer_with_sources(client, monkeypatch):
     body = r.json()
 
     assert body["grounded"] is True
-    assert body["sources"] == ["leave-policy.pdf"]
+    assert body["sources"] == ["leave-policy.pdf p.1"]
     assert "24" in body["answer"]
 
 
@@ -157,7 +149,7 @@ def test_documents_survive_restart(db_url, monkeypatch):
         body = second.post("/ask", json={"question": "How many annual leave days?"}).json()
 
     assert body["grounded"] is True
-    assert body["sources"] == ["leave-policy.pdf"]
+    assert body["sources"] == ["leave-policy.pdf p.1"]
 
 
 LEAVE_V1 = "Annual leave policy: employees get 24 annual leave days."
@@ -172,8 +164,8 @@ def test_reingest_same_source_replaces_old_chunks(client, monkeypatch):
     second = client.post("/ingest", json={"source": "leave-policy.pdf", "text": LEAVE_V2}).json()
     client.post("/ask", json={"question": "How many annual leave days?"})
 
-    assert first["chunks_replaced"] == 0
-    assert second["chunks_replaced"] == 1
+    assert first["status"] == "ingested"
+    assert second["status"] == "replaced"
     assert second["total_chunks"] == 1                # not 2: the old version is gone
     assert "30 annual" in prompts[0] and "24 annual" not in prompts[0]
 
@@ -217,3 +209,126 @@ def test_embed_requests_embed_dim_and_returns_unit_vectors(monkeypatch):
     assert vectors[0][:2] == pytest.approx([0.6, 0.8])     # 3-4-5 triangle, scaled to length 1
     assert np.linalg.norm(vectors[0]) == pytest.approx(1.0)
     assert not np.isnan(vectors[1]).any()                  # zero stays zero, no divide-by-0
+
+
+# ---------------------------------------------------------------- Step 2: redaction + roles
+from app import pii
+from tests.conftest import run_with_session
+
+
+def stored_contents(db_url):
+    async def read(s):
+        return list(await s.scalars(db.select(db.Chunk.content)))
+    return run_with_session(db_url, read)
+
+
+def test_ingest_endpoint_redacts_pii_before_storing(client, db_url):
+    r = client.post("/ingest", json={
+        "source": "note.txt",
+        "text": "Leave policy note. PAN ABCPK1234F, Mobile Number +91 98765 43210."})
+
+    assert r.status_code == 200
+    assert r.json()["redactions"] == {"PAN": 1, "PHONE_NUMBER": 1}
+    stored = " ".join(stored_contents(db_url))
+    assert "ABCPK1234F" not in stored and "98765" not in stored
+    assert "<PAN>" in stored and "<PHONE_NUMBER>" in stored
+
+
+def test_same_text_twice_is_skipped(client):
+    body = {"source": "leave-policy.pdf", "text": LEAVE_V1}
+    assert client.post("/ingest", json=body).json()["status"] == "ingested"
+    second = client.post("/ingest", json=body).json()
+    assert second["status"] == "skipped"
+    assert second["total_chunks"] == 1
+
+
+def test_empty_allowed_roles_is_rejected(client):
+    r = client.post("/ingest", json={"source": "a.txt", "text": "x", "allowed_roles": []})
+    assert r.status_code == 422
+
+
+def test_ask_never_returns_hr_only_documents(client, monkeypatch):
+    monkeypatch.setattr(rag, "generate", lambda p: pytest.fail("LLM must not see HR chunks"))
+    client.post("/ingest", json={"source": "salaries.pdf", "allowed_roles": ["hr"],
+                                 "text": "Annual leave policy: employees get 24 annual leave days."})
+
+    body = client.post("/ask", json={"question": "How many annual leave days?"}).json()
+
+    assert body["reason"] == "below_threshold"
+    assert body["scores"] == []                        # the HR chunk was never even a candidate
+
+
+def test_readyz_waits_for_pii_model_but_healthz_does_not(client, monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "x")
+    monkeypatch.setattr(pii, "is_loaded", lambda: False)
+    monkeypatch.setattr(client.app.state, "pii_loading", _pending_task())
+
+    assert client.get("/healthz").status_code == 200
+    r = client.get("/readyz")
+    assert r.status_code == 503
+    assert r.json()["detail"] == "PII model loading"
+
+
+def test_readyz_reports_failed_model_load(client, monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "x")
+    monkeypatch.setattr(pii, "is_loaded", lambda: False)
+    monkeypatch.setattr(client.app.state, "pii_loading", _failed_task())
+
+    assert client.get("/readyz").json()["detail"] == "PII model failed to load"
+
+
+class _pending_task:
+    def done(self): return False
+
+
+class _failed_task:
+    def done(self): return True
+    def exception(self): return OSError("model not installed")
+
+
+# ---------------------------------------------------------------- embed() request shape
+class _FakeGeminiModels:
+    """Records the embed_content request and answers like Gemini does: one vector per Content."""
+    def __init__(self):
+        self.calls = []
+
+    def embed_content(self, model, contents, config):
+        from types import SimpleNamespace
+        self.calls.append({"model": model, "contents": contents, "config": config})
+        return SimpleNamespace(embeddings=[SimpleNamespace(values=[3.0, 4.0] + [0.0] * (db.EMBED_DIM - 2))
+                                           for _ in contents])
+
+
+@pytest.fixture
+def fake_gemini(monkeypatch):
+    from types import SimpleNamespace
+    models = _FakeGeminiModels()
+    monkeypatch.setattr(rag, "_gemini", lambda: SimpleNamespace(models=models))
+    return models
+
+
+def test_embed_sends_one_content_per_text(fake_gemini):
+    from google.genai import types
+    vectors = rag.embed(["first chunk", "second chunk", "third chunk"], "RETRIEVAL_DOCUMENT")
+
+    call = fake_gemini.calls[0]
+    # A plain list of strings would be read by gemini-embedding-2 as ONE input -> ONE vector.
+    assert all(isinstance(c, types.Content) for c in call["contents"])
+    assert [c.parts[0].text for c in call["contents"]] == ["first chunk", "second chunk",
+                                                           "third chunk"]
+    assert call["config"].task_type == "RETRIEVAL_DOCUMENT"
+    assert call["config"].output_dimensionality == db.EMBED_DIM
+    assert vectors.shape == (3, db.EMBED_DIM)
+    assert np.allclose(np.linalg.norm(vectors, axis=1), 1.0)     # normalised: (3,4) -> (.6,.8)
+
+
+def test_ask_embeds_the_question_as_a_query(client, monkeypatch):
+    calls = []
+
+    def recording_embed(texts, task_type):
+        calls.append((list(texts), task_type))
+        return fake_embed(texts, task_type)
+
+    monkeypatch.setattr(rag, "embed", recording_embed)
+    client.post("/ask", json={"question": "How many leave days?"})
+    assert calls == [(["How many leave days?"], "RETRIEVAL_QUERY")]

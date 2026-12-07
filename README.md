@@ -16,7 +16,16 @@ Includes Docker Compose for local runs and Kubernetes manifests (Deployment with
 
 Other details:
 - Chunks of 200 words with 30 words of overlap (~15%)
-- Gemini task types: `RETRIEVAL_DOCUMENT` for chunks, `RETRIEVAL_QUERY` for questions
+- **Embeddings: `gemini-embedding-2`, 768 dimensions** (`EMBED_MODEL`, `EMBED_DIM`). Each text
+  is sent as its own `Content`: this model is multimodal and reads a plain list of strings as
+  ONE input, returning ONE vector. Until that was fixed only the first chunk of every document
+  was stored. Ingestion now fails if the vector count differs from the text count, and the CLI
+  compares stored chunks with produced chunks.
+- **Task types are ignored by this model.** The code still passes `RETRIEVAL_DOCUMENT` for chunks
+  and `RETRIEVAL_QUERY` for questions, but measured vectors are identical for any task type
+  (cosine 1.0000). Google documents `task_type` as unsupported for `gemini-embedding-2`: the
+  task goes into the text as a prefix instead (`task: search result | query: ...` for questions,
+  `title: none | text: ...` for chunks). Not done yet: it changes every stored vector.
 - Temperature 0.2; document text wrapped in delimiters and treated as data (prompt-injection defence)
 - Models (env vars): `EMBED_MODEL` (gemini-embedding-2), `CHAT_MODEL` (gemini-3.8-flash), `CHAT_FALLBACK_MODEL` (gemini-3.1-flash-lite, used when the main model is overloaded)
 - Embedding length `EMBED_DIM` (default 768) is both the pgvector column size and the
@@ -29,17 +38,58 @@ Other details:
 - Gemini errors return a clean 503 with `Retry-After` instead of a 500
 - `/ask` always returns the top-k `scores`, and a `reason` (`below_threshold` or `model_not_found`) when not found
 
+> **The 0.65 threshold was measured on broken data:** at the time only the first chunk of each
+> document was stored. It is kept on purpose for now and will be recalibrated in Step 5 with the
+> real policy PDFs and the 30 evaluation questions.
+
 **Calibrating the threshold:** ingest your documents, ask ~10 questions they answer and ~10 they don't,
 and look at the `scores` returned. Pick a threshold between the two groups. Don't guess.
+
+## PDF ingestion and PII redaction
+
+```powershell
+docker compose exec api python -m app.ingest sample_docs/            # skips unchanged files
+docker compose exec api python -m app.ingest sample_docs/ --force    # after changing redaction rules
+```
+
+Per PDF: read page by page (pypdf) → drop page footers → **redact PII** → chunk each page
+(chunks never cross pages) → embed in batches of up to 100 → replace any older version of the
+file in one transaction. Raw text exists only in memory; it is never stored, sent to Gemini or
+logged. The CLI ends with a table of redaction **counts** per type (never the values).
+`POST /ingest` (plain text, one "page") runs through the same pipeline.
+
+- **Roles:** `sample_docs/manifest.json` maps each filename to `allowed_roles`. A PDF missing from
+  the manifest (or an entry with no file) stops the run before anything is written.
+  Until callers have authenticated roles, `/ask` searches only `["all"]` documents.
+- **Re-ingest:** a file whose SHA-256 is already stored is skipped. A changed file with the same
+  name replaces the old version. `--force` re-ingests unchanged files.
+- **Redacted types → placeholders:** `PERSON`, `PHONE_NUMBER`, `EMAIL_ADDRESS`, `PAN`, `AADHAAR`,
+  `PASSPORT`, `BANK_ACCOUNT`, `ADDRESS`, `DATE_OF_BIRTH`, e.g. `<PAN>`. Names come from spaCy
+  `en_core_web_lg` plus a "labelled form field" recognizer (spaCy misses names in table rows);
+  the Indian IDs, addresses and dates of birth use custom recognizers in `app/pii.py`.
+- **Allow-list:** `app/pii_allowlist.json` lists role mailboxes, business addresses and the
+  escalation-matrix contacts that must survive. It is matched exactly, not by domain, because
+  personal work addresses (firstname.lastname@company) must still be redacted.
+  > **The name allow-list is specific to the fictional sample data.** For real documents,
+  > replace it with your own escalation contacts, or empty it and keep only role mailboxes.
+- **Memory:** the spaCy model needs ~1 GB RAM and loads in a few seconds, once per process.
+  `/healthz` answers immediately; `/readyz` returns 503 "PII model loading" until it is ready.
+  The k8s memory limit (512Mi) is too small for this.
 
 ## Project layout
 
 ```
 app/main.py           FastAPI app: /ingest, /ask, /healthz, /readyz
-app/db.py             SQLAlchemy async engine, `chunks` table, replace_chunks() / search() with pgvector
+app/db.py             `documents` + `chunks` tables, replace_document() / search() with pgvector
+app/ingest.py         PDF pipeline + CLI: extract, redact, chunk per page, embed in batches
+app/pii.py            Presidio setup, custom recognizers, redact()
+app/pii_allowlist.json  text that must survive redaction (config, not code)
+sample_docs/          fictional policy PDFs + manifest.json (filename -> allowed_roles)
 tests/conftest.py     test database setup (real Postgres, database `policy_rag_test`)
 tests/test_main.py    API tests, run without an API key (embeddings and LLM are faked)
 tests/test_db.py      vector-store tests against pgvector
+tests/test_pii.py     redaction tests (real Presidio + spaCy)
+tests/test_ingest.py  extraction, chunking, manifest and full-pipeline tests on the sample PDFs
 docker-compose.yml    PostgreSQL 16 + pgvector, and the API
 db/init/              SQL run once when the database volume is created
 .env.example          every setting, no real values
@@ -65,7 +115,7 @@ Tests need only the database container (they use a separate database, `policy_ra
 python -m venv .venv; .venv\Scripts\activate
 pip install -r requirements.txt
 docker compose up -d db
-python -m pytest -q                                    # 15 passed (DB tests skip if Postgres is down)
+python -m pytest -q                                    # 95 passed (DB tests skip if Postgres is down)
 ```
 
 To run the API outside Docker (e.g. with `--reload`), set the variables in your shell and use
@@ -140,7 +190,8 @@ kubectl port-forward svc/rag-api 8000:80         # then use localhost:8000 as ab
 
 ## Known limitation (good interview point)
 
-The vector store is **in memory per pod**. With 2+ replicas, a document ingested through one pod
-is invisible to the others, and it's lost on restart. To be truly stateless, the store must move
-**out of the pod** into PostgreSQL with pgvector (or a managed vector DB) — then every pod reads
-the same data and the HPA can scale freely. Ingestion would also move to a separate worker fed by a queue.
+Ingestion runs **inside the API process**: a large PDF ties up a worker (spaCy + Gemini calls)
+while it is processed, and every API pod carries the ~1 GB spaCy model. In production, ingestion
+would move to a separate worker fed by a queue, so API pods stay small and the HPA can scale them
+on query load alone. The schema is also created with `create_all` (no migrations yet); Alembic
+would be the next step before the tables change again.
