@@ -176,6 +176,17 @@ def model_busy_handler(request: Request, exc: ModelBusy):
                         content={"detail": "The model is busy, please try again"})
 
 
+@app.exception_handler(db.ZeroEmbeddingError)
+def zero_embedding_handler(request: Request, exc: db.ZeroEmbeddingError):
+    """The embedding model answered, but with an empty vector: 502 Bad Gateway (the upstream
+    response was unusable). No Retry-After: the same text would likely fail the same way.
+    The log line names chunks and pages, never any text."""
+    log.warning("rejected an empty embedding: %s", exc)
+    return JSONResponse(status_code=502,
+                        content={"detail": "The embedding service returned an empty vector; "
+                                           "nothing was searched or stored."})
+
+
 @app.exception_handler(genai_errors.APIError)
 def gemini_error_handler(request: Request, exc: genai_errors.APIError):
     """A Gemini error that retrying won't fix (400, 401, 403, 404...): still a 503, since
@@ -199,10 +210,12 @@ def _gemini():
 
 
 def normalise(m: np.ndarray) -> np.ndarray:
-    """Scale each row to length 1 (zero rows stay zero instead of dividing by 0)."""
+    """Scale each row to length 1. A row shorter than db.MIN_EMBEDDING_NORM becomes exactly
+    zero instead: scaling it up would turn rounding noise into a random unit vector, and the
+    callers (ingest_document, embed_query) could no longer see that it was empty."""
     norms = np.linalg.norm(m, axis=1, keepdims=True)
-    norms[norms == 0] = 1.0
-    return m / norms
+    empty = ~(norms >= db.MIN_EMBEDDING_NORM)           # NaN counts as empty
+    return np.where(empty, 0.0, m / np.where(empty, 1.0, norms)).astype(np.float32)
 
 
 def _timeout(seconds: float):
@@ -372,8 +385,13 @@ def caller_tags(x_user_role: str = Header(default=roles.DEFAULT_ROLE)) -> Tuple[
 @tracing.traced("embed_question", "embedding",
                 outputs=lambda vector, content: {"dimensions": len(vector)})
 def embed_query(question: str, budget: Optional[Budget] = None) -> np.ndarray:
-    """The question as the embedding model wants it (prefixed for gemini-embedding-2)."""
-    return embed([embedding_rules.current().query(question)], "RETRIEVAL_QUERY", budget)[0]
+    """The question as the embedding model wants it (prefixed for gemini-embedding-2).
+    An empty vector is refused here: searching with it would compare against NaN
+    (see db.MIN_EMBEDDING_NORM). The handler turns it into a clean 502."""
+    vector = embed([embedding_rules.current().query(question)], "RETRIEVAL_QUERY", budget)[0]
+    if db.zero_rows(vector):
+        raise db.ZeroEmbeddingError("the embedding model returned an empty vector for the question")
+    return vector
 
 
 def rerank_scores(question: str, texts: List[str]) -> List[float]:

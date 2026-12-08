@@ -125,6 +125,27 @@ async def _check_columns(conn) -> None:
                 "and re-ingest your documents.")
 
 
+# Smallest embedding length accepted. Cosine similarity divides by a vector's length, so an
+# all-zero (or nearly zero) vector has no direction: pgvector returns NaN as its distance, the
+# HNSW index leaves it out, and a plain table scan does not. Such a chunk would be found or
+# missed depending on which plan Postgres picks, so it is refused before it is stored, and a
+# question with such a vector is refused before it is searched with.
+MIN_EMBEDDING_NORM = 1e-6
+
+
+class ZeroEmbeddingError(RuntimeError):
+    """The embedding model returned a vector with no usable direction. Not a ValueError on
+    purpose: it is an upstream failure, not bad input from the caller."""
+
+
+def zero_rows(vectors) -> List[int]:
+    """Indexes of the rows whose length is below MIN_EMBEDDING_NORM. A NaN row counts as
+    zero too (NaN >= x is False). Takes one vector or a 2-D array of them."""
+    m = np.atleast_2d(np.asarray(vectors, dtype=np.float32))
+    norms = np.linalg.norm(m, axis=1)
+    return [int(i) for i in np.flatnonzero(~(norms >= MIN_EMBEDDING_NORM))]
+
+
 # Key of the Postgres advisory lock that serialises schema setup. Any fixed 64-bit number
 # works; it only has to be the same in every process that runs init_schema.
 SCHEMA_LOCK_KEY = 7_317_001

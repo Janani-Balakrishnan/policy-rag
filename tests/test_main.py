@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 
 import app.main as rag
 from app import db, embedding_rules
+from tests.conftest import run_with_session
 from tests.fakes import LEAVE, fake_embed, fake_rerank, overloaded
 
 
@@ -513,3 +514,54 @@ def test_readyz_waits_for_the_reranker(client, monkeypatch):
 
     client.app.state.rerank_loading = _failed_task()
     assert client.get("/readyz").json()["detail"] == "reranker model failed to load"
+
+
+# ---------------------------------------------------------------- empty embeddings
+def zero_for(task):
+    """fake_embed, except that texts embedded for `task` get an all-zero vector."""
+    def embed(texts, task_type, budget=None):
+        vectors = fake_embed(texts, task_type)
+        if task_type == task:
+            vectors[:] = 0
+        return vectors
+    return embed
+
+
+@pytest.mark.parametrize("path", ["/ask", "/ask/stream"])
+def test_an_empty_question_vector_is_a_clean_502_and_nothing_is_searched(
+        client, monkeypatch, use_llm, path):
+    client.post("/ingest", json={"source": "leave-policy.pdf", "text": LEAVE})
+    use_llm(reply=lambda p: pytest.fail("LLM must not be called"))
+    searched = []
+    monkeypatch.setattr(db, "vector_search", lambda *a, **k: searched.append(1))
+    monkeypatch.setattr(rag, "embed", zero_for("RETRIEVAL_QUERY"))
+
+    r = client.post(path, json={"question": "How many annual leave days?"})
+
+    assert r.status_code == 502
+    assert r.json() == {"detail": "The embedding service returned an empty vector; "
+                                  "nothing was searched or stored."}
+    assert "Retry-After" not in r.headers
+    assert searched == []
+
+
+def test_ingest_with_an_empty_vector_is_a_502_and_stores_nothing(client, db_url, monkeypatch):
+    monkeypatch.setattr(rag, "embed", zero_for("RETRIEVAL_DOCUMENT"))
+    r = client.post("/ingest", json={"source": "leave-policy.pdf", "text": LEAVE})
+    assert r.status_code == 502
+    assert run_with_session(db_url, db.count_chunks) == 0
+
+
+@pytest.mark.parametrize("row", [np.zeros(4), np.full(4, 1e-9), np.array([np.nan, 1, 0, 0])])
+def test_zero_near_zero_and_nan_vectors_count_as_empty(row):
+    m = np.stack([np.array([0.0, 1, 0, 0]), row])
+    assert db.zero_rows(m) == [1]
+    assert db.zero_rows(row) == [0]                    # a single vector works too
+
+
+def test_normalise_keeps_an_empty_row_empty_instead_of_inflating_noise():
+    m = np.array([[3.0, 4, 0], [1e-9, 0, 0], [0, 0, 0]], dtype=np.float32)
+    out = rag.normalise(m)
+    assert np.allclose(out[0], [0.6, 0.8, 0])
+    assert not out[1].any() and not out[2].any()       # 1e-9 is NOT scaled up to length 1
+    assert db.zero_rows(out) == [1, 2]

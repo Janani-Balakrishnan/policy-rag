@@ -284,6 +284,49 @@ def test_too_few_vectors_writes_nothing_and_keeps_the_old_version(db_url, docs_d
     assert stored_rows(db_url) == good
 
 
+def zero_second_chunk(texts, task_type):
+    """fake_embed, but the second text of the document comes back as an all-zero vector."""
+    vectors = fake_embed(texts, task_type)
+    vectors[1] = 0
+    return vectors
+
+
+def test_an_empty_embedding_fails_loudly_writes_nothing_and_keeps_the_old_version(
+        db_url, docs_dir):
+    shutil.copy(LEAVE_PDF, docs_dir / "policy.pdf")
+    write_manifest(docs_dir, {"policy.pdf": ["all"]})
+
+    with pytest.raises(db.ZeroEmbeddingError,
+                       match=r"policy\.pdf: .*empty vector for chunk 2 \(page \d+\); "
+                             r"nothing was written"):
+        run_ingest(db_url, docs_dir, embed_fn=zero_second_chunk)
+    assert stored_rows(db_url) == []                          # fresh database: nothing stored
+
+    run_ingest(db_url, docs_dir)                              # a good version is stored
+    good = stored_rows(db_url)
+    shutil.copy(SAMPLE_DOCS / "Nexora_IT_Asset_and_Laptop_Policy.pdf", docs_dir / "policy.pdf")
+    with pytest.raises(db.ZeroEmbeddingError):                # failed replace: old one stays
+        run_ingest(db_url, docs_dir, embed_fn=zero_second_chunk)
+    assert stored_rows(db_url) == good
+
+
+def test_whitespace_only_chunks_are_never_embedded_or_stored(db_url, docs_dir, monkeypatch):
+    shutil.copy(LEAVE_PDF, docs_dir / "leave.pdf")
+    write_manifest(docs_dir, {"leave.pdf": ["all"]})
+    monkeypatch.setattr(ingest, "chunk_pages", lambda pages: [
+        (1, "Annual leave is 24 days."), (1, "   "), (2, "\n\t "), (2, "")])
+    sent = []
+
+    def recording_embed(texts, task_type):
+        sent.extend(texts)
+        return fake_embed(texts, task_type)
+
+    report = run_ingest(db_url, docs_dir, embed_fn=recording_embed)[0]
+    assert len(sent) == 1 and "Annual leave is 24 days." in sent[0]
+    assert report.chunks == 1
+    assert [content for *_, content in stored_rows(db_url)] == ["Annual leave is 24 days."]
+
+
 def test_model_sees_prefixed_chunks_but_database_stores_plain_ones(db_url, docs_dir):
     shutil.copy(LEAVE_PDF, docs_dir / "leave.pdf")
     write_manifest(docs_dir, {"leave.pdf": ["all"]})

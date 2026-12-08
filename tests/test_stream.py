@@ -60,9 +60,15 @@ def ask_log(caplog):
 
 @pytest.fixture
 def leave_docs(client):
-    client.post("/ingest", json={"source": "leave-policy.pdf", "text": LEAVE})
-    client.post("/ingest", json={"source": "sick-leave.pdf", "text": SICK})
-    client.post("/ingest", json={"source": "laptops.pdf", "text": "Laptops are refreshed."})
+    """Two leave documents and an unrelated one. Every text contains a fake-vocabulary word
+    (tests/fakes.py), so no fake vector is all zeros: a zero vector has NaN cosine distance,
+    the HNSW index skips it and a plain scan doesn't, so whether laptops.pdf was a candidate
+    used to depend on the query plan (and the test flaked). Now it is ALWAYS a candidate."""
+    for source, text in [("leave-policy.pdf", LEAVE), ("sick-leave.pdf", SICK),
+                         ("laptops.pdf", "Laptop refresh: every laptop is replaced after "
+                                         "three years.")]:
+        r = client.post("/ingest", json={"source": source, "text": text})
+        assert r.status_code == 200, (source, r.json())
 
 
 # ---------------------------------------------------------------- event order and format
@@ -73,12 +79,15 @@ def test_events_come_in_order_sources_tokens_done(client, use_llm, leave_docs):
     assert names(events)[0] == "sources" and names(events)[-1] == "done"
     assert set(names(events)[1:-1]) == {"token"} and len(events) > 3   # streamed in pieces
     assert tokens(events) == REPLY == last(events, "done")["answer"]
-    # S1..Sn in rerank order, and the prompt numbered them the same way
+    # S1..Sn in rerank order, and the prompt numbered them the same way. Once the gate passes,
+    # the whole top k goes to the model unfiltered (answer.prepare), so the unrelated
+    # laptops.pdf comes last, after the two leave documents the reranker prefers.
     sources = last(events, "sources")["sources"]
-    assert [s["id"] for s in sources] == ["S1", "S2"]
-    assert [s["filename"] for s in sources] == ["leave-policy.pdf", "sick-leave.pdf"]
+    assert [s["id"] for s in sources] == ["S1", "S2", "S3"]
+    assert [s["filename"] for s in sources] == ["leave-policy.pdf", "sick-leave.pdf",
+                                                "laptops.pdf"]
     assert re.findall(r'<source id="(S\d)" file="([^"]+)"', llm.prompts[0]) == [
-        ("S1", "leave-policy.pdf"), ("S2", "sick-leave.pdf")]
+        ("S1", "leave-policy.pdf"), ("S2", "sick-leave.pdf"), ("S3", "laptops.pdf")]
 
 
 def test_done_carries_citations_timings_model_and_attempts(client, use_llm, leave_docs):
@@ -94,7 +103,7 @@ def test_done_carries_citations_timings_model_and_attempts(client, use_llm, leav
 
 def test_below_threshold_sends_empty_sources_and_the_fixed_answer(client, use_llm, leave_docs):
     llm = use_llm(reply=lambda p: pytest.fail("LLM must not be called"))
-    events = stream(client, "What laptop do I get?")
+    events = stream(client, "What is the travel allowance?")   # no document mentions travel
     assert events == [("sources", {"sources": []}), ("done", events[-1][1])]
     done = events[-1][1]
     assert done["answer"] == prompting.NOT_FOUND_MESSAGE
@@ -365,7 +374,7 @@ def test_ask_json_matches_the_streamed_answer(client, use_llm, leave_docs):
     assert body["answer"] == done["answer"] == tokens(events)
     assert body["citations"] == done["citations"]
     assert body["grounded"] == done["grounded"] is True
-    assert body["sources"] == ["leave-policy.pdf p.1", "sick-leave.pdf p.1"]
+    assert body["sources"] == ["leave-policy.pdf p.1", "sick-leave.pdf p.1", "laptops.pdf p.1"]
 
 
 def test_ask_json_error_codes(client, use_llm, leave_docs):

@@ -140,7 +140,9 @@ async def ingest_document(session: AsyncSession, *, filename: str, pages: List[s
 
     # spaCy and Gemini calls are blocking: run them in worker threads (see main.py).
     redacted_pages, counts = await asyncio.to_thread(_redact_pages, pages)
-    chunks = chunk_pages(redacted_pages)
+    # Whitespace-only chunks are never embedded. chunk_text splits on whitespace, so it can't
+    # make one today; this keeps the guarantee if redaction or the chunker changes.
+    chunks = [(page, text) for page, text in chunk_pages(redacted_pages) if text.strip()]
     if not chunks:
         raise ValueError(f"{filename}: no text found")
     # Embed BEFORE touching the database: if Gemini fails, the stored version stays as it was.
@@ -149,6 +151,11 @@ async def ingest_document(session: AsyncSession, *, filename: str, pages: List[s
     rules = embedding_rules.current()
     texts = [rules.document(filename, chunk) for _, chunk in chunks]
     vectors = await asyncio.to_thread(embed_in_batches, texts, embed_fn)
+    empty = db.zero_rows(vectors)                 # see db.MIN_EMBEDDING_NORM
+    if empty:
+        where = ", ".join(f"chunk {i + 1} (page {chunks[i][0]})" for i in empty)
+        raise db.ZeroEmbeddingError(f"{filename}: the embedding model returned an empty vector "
+                                    f"for {where}; nothing was written")
 
     replaced = await db.replace_document(
         session, filename=filename, content_hash=content_hash, allowed_roles=allowed_roles,
