@@ -42,6 +42,14 @@ spec:
               value: "1"
             - name: RERANK_CANDIDATES              # chunks the cross-encoder scores (Step 5 eval)
               value: "15"
+            - name: CHAT_MODEL                     # chosen in the Step 5 eval: eval/report.md
+              value: "gemini-3.5-flash-lite"
+            - name: LLM_THINKING_LEVEL
+              value: "low"
+            - name: CHAT_FALLBACK_MODEL
+              value: "gemini-3.1-flash-lite"
+            - name: FALLBACK_THINKING_LEVEL        # empty = model default, as evaluated
+              value: ""
           resources:
             requests:              # what the scheduler reserves; HPA % is measured against this
               cpu: "250m"

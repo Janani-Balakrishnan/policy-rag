@@ -396,6 +396,56 @@ def test_stream_llm_sends_the_settings_and_skips_thoughts(monkeypatch):
     assert config.http_options.headers == {"X-Server-Timeout": "20"}   # whole stream
 
 
+def test_each_attempt_uses_its_own_models_thinking_level(client, leave_docs, monkeypatch):
+    """Main and retry go to CHAT_MODEL with LLM_THINKING_LEVEL; the fallback goes to
+    CHAT_FALLBACK_MODEL with FALLBACK_THINKING_LEVEL (empty = the model's own default)."""
+    from types import SimpleNamespace
+    sent = []                                   # (model, thinking level or None) per request
+
+    async def generate_content_stream(model, contents, config):
+        level = config.thinking_config.thinking_level.value if config.thinking_config else None
+        sent.append((model, level))
+        if model == rag.CHAT_MODEL:
+            raise overloaded()                  # 503: main, then retry, then fallback
+
+        async def responses():
+            yield FakeResponse((REPLY, None))
+        return responses()
+
+    client_ = SimpleNamespace(aio=SimpleNamespace(models=SimpleNamespace(
+        generate_content_stream=generate_content_stream)))
+    monkeypatch.setattr(rag, "_gemini", lambda: client_)
+    monkeypatch.setattr(rag, "CHAT_MODEL", "main-model")
+    monkeypatch.setattr(rag, "CHAT_FALLBACK_MODEL", "fallback-model")
+    monkeypatch.setattr(rag, "LLM_THINKING_LEVEL", "low")
+    monkeypatch.setattr(rag, "FALLBACK_THINKING_LEVEL", "")
+
+    done = last(stream(client), "done")
+    assert done["model"] == "fallback-model"
+    assert sent == [("main-model", "LOW"), ("main-model", "LOW"), ("fallback-model", None)]
+
+    # A fallback level of its own is sent too.
+    sent.clear()
+    monkeypatch.setattr(rag, "FALLBACK_THINKING_LEVEL", "minimal")
+    last(stream(client), "done")
+    assert sent[-1] == ("fallback-model", "MINIMAL")
+
+
+def test_thinking_level_for_falls_back_to_the_main_level_for_the_same_model(monkeypatch):
+    monkeypatch.setattr(rag, "LLM_THINKING_LEVEL", "low")
+    monkeypatch.setattr(rag, "FALLBACK_THINKING_LEVEL", "")
+    monkeypatch.setattr(rag, "CHAT_MODEL", "a")
+    monkeypatch.setattr(rag, "CHAT_FALLBACK_MODEL", "b")
+    assert (rag.thinking_level_for("a"), rag.thinking_level_for("b")) == ("low", "")
+    monkeypatch.setattr(rag, "CHAT_FALLBACK_MODEL", "a")      # same model for both
+    assert rag.thinking_level_for("a") == "low"
+
+
+def test_unknown_fallback_thinking_level_is_reported_by_its_own_name():
+    with pytest.raises(ValueError, match="FALLBACK_THINKING_LEVEL='extreme'"):
+        rag.thinking_config("extreme", "FALLBACK_THINKING_LEVEL")
+
+
 def test_thinking_level_defaults_to_the_models_own(monkeypatch):
     monkeypatch.setattr(rag, "LLM_THINKING_LEVEL", "")
     assert rag.thinking_config() is None

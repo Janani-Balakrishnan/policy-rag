@@ -34,8 +34,10 @@ Includes Docker Compose for local runs and Kubernetes manifests (Deployment with
    exactly `NOT_FOUND` if the answer isn't there, and treat source text as data, never as
    instructions. Our own tags inside a chunk or the question (`</source>`, `<context`) are
    neutralised so untrusted text can't close its block; `<PAN>`-style placeholders stay readable.
-   `LLM_TEMPERATURE` (0.2), `LLM_MAX_OUTPUT_TOKENS` (1024), `LLM_THINKING_LEVEL` (unset = the
-   model's default; minimal/low/medium/high).
+   `LLM_TEMPERATURE` (0.2), `LLM_MAX_OUTPUT_TOKENS` (1024), `LLM_THINKING_LEVEL` (low; empty = the
+   model's default; minimal/low/medium/high). The fallback model has its own
+   `FALLBACK_THINKING_LEVEL` (empty = its default, the way it was evaluated); each attempt uses
+   the level of the model it goes to.
 7. **Streaming** (`POST /ask/stream`, Server-Sent Events, `app/answer.py`):
 
    | event | data |
@@ -92,7 +94,7 @@ Other details:
   place, `app/embedding_rules.py`, chosen by `EMBED_MODEL`: `gemini-embedding-001` gets no
   prefix and the `task_type` field instead. An unknown model stops the API and the CLI at
   startup. Changing the model or a template changes every vector: re-ingest with `--force`.
-- Models (env vars): `EMBED_MODEL` (gemini-embedding-2), `CHAT_MODEL` (gemini-3.8-flash), `CHAT_FALLBACK_MODEL` (gemini-3.1-flash-lite, used when the main model keeps failing)
+- Models (env vars): `EMBED_MODEL` (gemini-embedding-2), `CHAT_MODEL` (gemini-3.5-flash-lite with `LLM_THINKING_LEVEL=low`: as faithful as the other models in the Step 5 eval and the fastest to first token, see [eval/report.md](eval/report.md)), `CHAT_FALLBACK_MODEL` (gemini-3.1-flash-lite, used when the main model keeps failing)
 - Embedding length `EMBED_DIM` (default 768) is both the pgvector column size and the
   `output_dimensionality` requested from Gemini. Shortened embeddings are normalised to length 1
   in `embed()`. Changing `EMBED_DIM` needs a new `chunks` table and a re-ingest; the app refuses

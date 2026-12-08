@@ -1,0 +1,25 @@
+{
+ "n": 10,
+ "faithfulness_agree": 9,
+ "faithfulness_compared": 9,
+ "faithfulness_no_verdict": [
+  "h01"
+ ],
+ "relevancy_exact": 9,
+ "relevancy_within_1": 9,
+ "disagreements": [
+  {
+   "label_id": "h01",
+   "question_id": "g31",
+   "run": "gemini-3.5-flash-lite__thinking-low__prompt-719a0a27",
+   "on": [
+    "relevancy"
+   ],
+   "judge_faithfulness": null,
+   "human_faithful": true,
+   "judge_relevancy": 3,
+   "human_relevancy": 5,
+   "notes": "S1: PAN redacted in retrieved context; privacy-preserving answer correct. Onboarding PDF p1."
+  }
+ ]
+}

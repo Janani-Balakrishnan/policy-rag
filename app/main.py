@@ -66,7 +66,8 @@ TOP_K = int(os.getenv("RAG_TOP_K", "5"))
 # Both depend on the embedding model and the reranker: re-calibrate when either changes.
 MIN_RERANK_SCORE = float(os.getenv("RAG_MIN_RERANK_SCORE", "0.0"))
 MIN_VECTOR_SIMILARITY = float(os.getenv("RAG_MIN_VECTOR_SIMILARITY", "0.674"))
-CHAT_MODEL = os.getenv("CHAT_MODEL", "gemini-3.8-flash")
+# Chosen in the Step 5 eval (eval/report.md): as faithful as the others, fastest first token.
+CHAT_MODEL = os.getenv("CHAT_MODEL", "gemini-3.5-flash-lite")
 # Tried once when the main chat model still fails (429/503/timeout) after its retry.
 # Set to "" to disable. Timeouts, retries and the deadline: app/gemini_retry.py.
 CHAT_FALLBACK_MODEL = os.getenv("CHAT_FALLBACK_MODEL", "gemini-3.1-flash-lite")
@@ -74,8 +75,12 @@ CHAT_FALLBACK_MODEL = os.getenv("CHAT_FALLBACK_MODEL", "gemini-3.1-flash-lite")
 LLM_TEMPERATURE = float(os.getenv("LLM_TEMPERATURE", "0.2"))
 LLM_MAX_OUTPUT_TOKENS = int(os.getenv("LLM_MAX_OUTPUT_TOKENS", "1024"))
 # How much the chat model "thinks" before answering (minimal, low, medium, high).
-# Unset = the model's own default. Thinking time comes before the first token.
-LLM_THINKING_LEVEL = os.getenv("LLM_THINKING_LEVEL", "").strip()
+# Set it to "" for the model's own default. Thinking time comes before the first token.
+# Default "low": the configuration measured in the Step 5 eval (eval/report.md).
+LLM_THINKING_LEVEL = os.getenv("LLM_THINKING_LEVEL", "low").strip()
+# The fallback model's own level. Default "" (its model default): 3.1-flash-lite was evaluated
+# only that way in Step 5, so "low" on it would be an untested combination.
+FALLBACK_THINKING_LEVEL = os.getenv("FALLBACK_THINKING_LEVEL", "").strip()
 
 STATIC_DIR = Path(__file__).parent / "static"
 
@@ -92,6 +97,7 @@ async def lifespan(app: FastAPI):
     """
     embedding_rules.current()                   # unknown EMBED_MODEL -> clear error, no start
     thinking_config()                           # unknown LLM_THINKING_LEVEL -> same
+    thinking_config(FALLBACK_THINKING_LEVEL, "FALLBACK_THINKING_LEVEL")
     engine = db.make_engine(os.environ["DATABASE_URL"])
     await db.init_schema(engine)
     app.state.engine = engine
@@ -240,18 +246,30 @@ def embed(texts: List[str], task_type: str, budget: Optional[Budget] = None) -> 
     return normalise(np.array([e.values for e in result.embeddings], dtype=np.float32))
 
 
-def thinking_config():
-    """None (model default) or a ThinkingConfig. An unknown level stops startup."""
+def thinking_level_for(model: str) -> str:
+    """The thinking level for one request: the fallback's own level when the request goes to
+    the fallback model, else the main one. If both settings name the same model, the main
+    level wins (the request can't tell main from fallback apart then)."""
+    if CHAT_FALLBACK_MODEL and model == CHAT_FALLBACK_MODEL and model != CHAT_MODEL:
+        return FALLBACK_THINKING_LEVEL
+    return LLM_THINKING_LEVEL
+
+
+def thinking_config(level: Optional[str] = None, setting: str = "LLM_THINKING_LEVEL"):
+    """None (model default) or a ThinkingConfig. An unknown level stops startup.
+    level: defaults to LLM_THINKING_LEVEL; setting names the env var in the error."""
     from google.genai import types
-    if not LLM_THINKING_LEVEL:
+    if level is None:
+        level = LLM_THINKING_LEVEL
+    if not level:
         return None
     # Checked against the enum's members: the SDK itself accepts unknown values with only
     # a warning, and the API would then reject every request.
     known = [m.value.lower() for m in types.ThinkingLevel
              if m is not types.ThinkingLevel.THINKING_LEVEL_UNSPECIFIED]
-    if LLM_THINKING_LEVEL.lower() not in known:
-        raise ValueError(f"LLM_THINKING_LEVEL={LLM_THINKING_LEVEL!r} is not one of {known}")
-    return types.ThinkingConfig(thinking_level=types.ThinkingLevel(LLM_THINKING_LEVEL.upper()))
+    if level.lower() not in known:
+        raise ValueError(f"{setting}={level!r} is not one of {known}")
+    return types.ThinkingConfig(thinking_level=types.ThinkingLevel(level.upper()))
 
 
 async def stream_llm(model: str, prompt: str, time_left_s: float) -> AsyncIterator[str]:
@@ -270,7 +288,8 @@ async def stream_llm(model: str, prompt: str, time_left_s: float) -> AsyncIterat
         contents=prompt,
         config=types.GenerateContentConfig(
             temperature=LLM_TEMPERATURE, max_output_tokens=LLM_MAX_OUTPUT_TOKENS,
-            thinking_config=thinking_config(), http_options=_timeout(backstop_s)),
+            thinking_config=thinking_config(thinking_level_for(model)),
+            http_options=_timeout(backstop_s)),
     )
     return _texts(responses)
 

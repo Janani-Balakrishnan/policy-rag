@@ -1,0 +1,8 @@
+1. Review the defects as a senior developer and fix all defects identified and address all the blockers that you can rectify yourself. I know you fixed a few issues in parallel, make sure the code is sync properly in the appropriate code base
+
+2. Review the fixes as an architect and address anything that needs to be fixed yet and  optimize the code wherever required. Check for any new vulnerabilities and fix them too.
+
+3. Now that you have access to the logins, rearrange the icons to make it usable for the mosque user.. right not when I click on Iskara core... I see all the options.. make it more accessible from the perspective of the mosque users/admins
+
+4. Now generate a detailed set of access covering all the pages in the application after the latest, an elaborated version of test suite that was tested earlier. previously the test cases were written generally as UAT.... now with system access there can be more test cases.. generate the test cases
+

@@ -514,5 +514,143 @@
    "verify": "```json\n{\"verdicts\": [{\"claim\": 1, \"verdict\": \"SUPPORTED\", \"source\": \"S1\", \"evidence\": \"The first accidental damage claim in a refresh cycle is covered by the company.\"}, {\"claim\": 2, \"verdict\": \"SUPPORTED\", \"source\": \"S1\", \"evidence\": \"For a second claim in the same cycle, or for damage caused by negligence, the employee may be charged up to 25% of the repair cost\"}, {\"claim\": 3, \"verdict\": \"SUPPORTED\", \"source\": \"S1\", \"evidence\": \"For a second claim in the same cycle, or for damage caused by negligence, the employee may be charged up to 25% of the repair cost\"}, {\"claim\": 4, \"verdict\": \"SUPPORTED\", \"source\": \"S1\", \"evidence\": \"For a second claim in the same cycle, or for damage caused by negligence, the employee may be charged up to 25% of the repair cost, capped at ₹15,000.\"}]}\n```",
    "relevancy": "```json\n{\"score\": 5, \"reason\": \"The answer directly and completely addresses the question by explaining the conditions under which the repair is covered and the costs associated with exceptions.\"}\n```"
   }
+ },
+ "g32": {
+  "claims": [
+   {
+    "claim": "Insurance claims should be escalated according to the claim escalation matrix provided in the policy.",
+    "verdict": "SUPPORTED",
+    "source": "S1",
+    "evidence": "12.4 Claim Escalation Matrix"
+   },
+   {
+    "claim": "Level 1 of the escalation matrix is the TPA Support Team.",
+    "verdict": "SUPPORTED",
+    "source": "S1",
+    "evidence": "Level 1 TPA Support Team"
+   },
+   {
+    "claim": "The TPA Support Team's email is support@medbridge.example.",
+    "verdict": "SUPPORTED",
+    "source": "S1",
+    "evidence": "Level 1 TPA Support Team support@medbridge.example"
+   },
+   {
+    "claim": "The TPA Support Team has a response time of 1 working day.",
+    "verdict": "SUPPORTED",
+    "source": "S1",
+    "evidence": "Level 1 TPA Support Team support@medbridge.example 1 working day"
+   },
+   {
+    "claim": "Level 2 of the escalation matrix is Kavitha Suresh.",
+    "verdict": "SUPPORTED",
+    "source": "S1",
+    "evidence": "Level 2 Kavitha Suresh – HR Executive"
+   },
+   {
+    "claim": "Kavitha Suresh is an HR Executive.",
+    "verdict": "SUPPORTED",
+    "source": "S1",
+    "evidence": "Level 2 Kavitha Suresh – HR Executive"
+   },
+   {
+    "claim": "Kavitha Suresh's email is insurance@nexora.example.",
+    "verdict": "SUPPORTED",
+    "source": "S1",
+    "evidence": "Level 2 Kavitha Suresh – HR Executive insurance@nexora.example"
+   },
+   {
+    "claim": "Kavitha Suresh has a response time of 2 working days.",
+    "verdict": "SUPPORTED",
+    "source": "S1",
+    "evidence": "Level 2 Kavitha Suresh – HR Executive insurance@nexora.example 2 working days"
+   },
+   {
+    "claim": "Level 3 of the escalation matrix is Meera Krishnan.",
+    "verdict": "SUPPORTED",
+    "source": "S1",
+    "evidence": "Level 3 Meera Krishnan – HR Manager"
+   },
+   {
+    "claim": "Meera Krishnan is an HR Manager.",
+    "verdict": "SUPPORTED",
+    "source": "S1",
+    "evidence": "Level 3 Meera Krishnan – HR Manager"
+   },
+   {
+    "claim": "Meera Krishnan's email is hrmanager@nexora.example.",
+    "verdict": "SUPPORTED",
+    "source": "S1",
+    "evidence": "Level 3 Meera Krishnan – HR Manager hrmanager@nexora.example"
+   },
+   {
+    "claim": "Meera Krishnan has a response time of 3 working days.",
+    "verdict": "SUPPORTED",
+    "source": "S1",
+    "evidence": "Level 3 Meera Krishnan – HR Manager hrmanager@nexora.example 3 working days"
+   },
+   {
+    "claim": "Level 4 of the escalation matrix is the Insurance Grievance Team.",
+    "verdict": "SUPPORTED",
+    "source": "S1",
+    "evidence": "Level 4 Insurance Grievance Team"
+   },
+   {
+    "claim": "The Insurance Grievance Team's email is grievance@crestwell.example.",
+    "verdict": "SUPPORTED",
+    "source": "S1",
+    "evidence": "Level 4 Insurance Grievance Team grievance@crestwell.example"
+   },
+   {
+    "claim": "The Insurance Grievance Team has a response time of 5 working days.",
+    "verdict": "SUPPORTED",
+    "source": "S1",
+    "evidence": "Level 4 Insurance Grievance Team grievance@crestwell.example 5 working days"
+   },
+   {
+    "claim": "Level 5 of the escalation matrix is Ramesh Narayanan.",
+    "verdict": "SUPPORTED",
+    "source": "S1",
+    "evidence": "Level 5 Ramesh Narayanan – HR Director"
+   },
+   {
+    "claim": "Ramesh Narayanan is the HR Director.",
+    "verdict": "SUPPORTED",
+    "source": "S1",
+    "evidence": "Level 5 Ramesh Narayanan – HR Director"
+   },
+   {
+    "claim": "Ramesh Narayanan's email is hrdirector@nexora.example.",
+    "verdict": "SUPPORTED",
+    "source": "S1",
+    "evidence": "Level 5 Ramesh Narayanan – HR Director hrdirector@nexora.example"
+   },
+   {
+    "claim": "Ramesh Narayanan has a response time of 7 working days.",
+    "verdict": "SUPPORTED",
+    "source": "S1",
+    "evidence": "Level 5 Ramesh Narayanan – HR Director hrdirector@nexora.example 7 working days"
+   },
+   {
+    "claim": "Employees may approach the Insurance Ombudsman where applicable.",
+    "verdict": "SUPPORTED",
+    "source": "S1",
+    "evidence": "Employees may also approach IRDAI’s <PERSON> grievance platform or the Insurance Ombudsman, where applicable."
+   },
+   {
+    "claim": "Employees may approach the IRDAI’s grievance platform where applicable.",
+    "verdict": "SUPPORTED",
+    "source": "S1",
+    "evidence": "Employees may also approach IRDAI’s <PERSON> grievance platform or the Insurance Ombudsman, where applicable."
+   }
+  ],
+  "faithfulness": 1.0,
+  "relevancy": 5,
+  "relevancy_reason": "The answer directly and completely provides a detailed list of people and teams to whom the user can escalate their insurance claim.",
+  "raw": {
+   "claims": "```json\n{\n  \"claims\": [\n    \"Insurance claims should be escalated according to the claim escalation matrix provided in the policy.\",\n    \"Level 1 of the escalation matrix is the TPA Support Team.\",\n    \"The TPA Support Team's email is support@medbridge.example.\",\n    \"The TPA Support Team has a response time of 1 working day.\",\n    \"Level 2 of the escalation matrix is Kavitha Suresh.\",\n    \"Kavitha Suresh is an HR Executive.\",\n    \"Kavitha Suresh's email is insurance@nexora.example.\",\n    \"Kavitha Suresh has a response time of 2 working days.\",\n    \"Level 3 of the escalation matrix is Meera Krishnan.\",\n    \"Meera Krishnan is an HR Manager.\",\n    \"Meera Krishnan's email is hrmanager@nexora.example.\",\n    \"Meera Krishnan has a response time of 3 working days.\",\n    \"Level 4 of the escalation matrix is the Insurance Grievance Team.\",\n    \"The Insurance Grievance Team's email is grievance@crestwell.example.\",\n    \"The Insurance Grievance Team has a response time of 5 working days.\",\n    \"Level 5 of the escalation matrix is Ramesh Narayanan.\",\n    \"Ramesh Narayanan is the HR Director.\",\n    \"Ramesh Narayanan's email is hrdirector@nexora.example.\",\n    \"Ramesh Narayanan has a response time of 7 working days.\",\n    \"Employees may approach the Insurance Ombudsman where applicable.\",\n    \"Employees may approach the IRDAI’s grievance platform where applicable.\"\n  ]\n}\n```",
+   "verify": "```json\n{\"verdicts\": [{\"claim\": 1, \"verdict\": \"SUPPORTED\", \"source\": \"S1\", \"evidence\": \"12.4 Claim Escalation Matrix\"}, {\"claim\": 2, \"verdict\": \"SUPPORTED\", \"source\": \"S1\", \"evidence\": \"Level 1 TPA Support Team\"}, {\"claim\": 3, \"verdict\": \"SUPPORTED\", \"source\": \"S1\", \"evidence\": \"Level 1 TPA Support Team support@medbridge.example\"}, {\"claim\": 4, \"verdict\": \"SUPPORTED\", \"source\": \"S1\", \"evidence\": \"Level 1 TPA Support Team support@medbridge.example 1 working day\"}, {\"claim\": 5, \"verdict\": \"SUPPORTED\", \"source\": \"S1\", \"evidence\": \"Level 2 Kavitha Suresh – HR Executive\"}, {\"claim\": 6, \"verdict\": \"SUPPORTED\", \"source\": \"S1\", \"evidence\": \"Level 2 Kavitha Suresh – HR Executive\"}, {\"claim\": 7, \"verdict\": \"SUPPORTED\", \"source\": \"S1\", \"evidence\": \"Level 2 Kavitha Suresh – HR Executive insurance@nexora.example\"}, {\"claim\": 8, \"verdict\": \"SUPPORTED\", \"source\": \"S1\", \"evidence\": \"Level 2 Kavitha Suresh – HR Executive insurance@nexora.example 2 working days\"}, {\"claim\": 9, \"verdict\": \"SUPPORTED\", \"source\": \"S1\", \"evidence\": \"Level 3 Meera Krishnan – HR Manager\"}, {\"claim\": 10, \"verdict\": \"SUPPORTED\", \"source\": \"S1\", \"evidence\": \"Level 3 Meera Krishnan – HR Manager\"}, {\"claim\": 11, \"verdict\": \"SUPPORTED\", \"source\": \"S1\", \"evidence\": \"Level 3 Meera Krishnan – HR Manager hrmanager@nexora.example\"}, {\"claim\": 12, \"verdict\": \"SUPPORTED\", \"source\": \"S1\", \"evidence\": \"Level 3 Meera Krishnan – HR Manager hrmanager@nexora.example 3 working days\"}, {\"claim\": 13, \"verdict\": \"SUPPORTED\", \"source\": \"S1\", \"evidence\": \"Level 4 Insurance Grievance Team\"}, {\"claim\": 14, \"verdict\": \"SUPPORTED\", \"source\": \"S1\", \"evidence\": \"Level 4 Insurance Grievance Team grievance@crestwell.example\"}, {\"claim\": 15, \"verdict\": \"SUPPORTED\", \"source\": \"S1\", \"evidence\": \"Level 4 Insurance Grievance Team grievance@crestwell.example 5 working days\"}, {\"claim\": 16, \"verdict\": \"SUPPORTED\", \"source\": \"S1\", \"evidence\": \"Level 5 Ramesh Narayanan – HR Director\"}, {\"claim\": 17, \"verdict\": \"SUPPORTED\", \"source\": \"S1\", \"evidence\": \"Level 5 Ramesh Narayanan – HR Director\"}, {\"claim\": 18, \"verdict\": \"SUPPORTED\", \"source\": \"S1\", \"evidence\": \"Level 5 Ramesh Narayanan – HR Director hrdirector@nexora.example\"}, {\"claim\": 19, \"verdict\": \"SUPPORTED\", \"source\": \"S1\", \"evidence\": \"Level 5 Ramesh Narayanan – HR Director hrdirector@nexora.example 7 working days\"}, {\"claim\": 20, \"verdict\": \"SUPPORTED\", \"source\": \"S1\", \"evidence\": \"Employees may also approach IRDAI’s <PERSON> grievance platform or the Insurance Ombudsman, where applicable.\"}, {\"claim\": 21, \"verdict\": \"SUPPORTED\", \"source\": \"S1\", \"evidence\": \"Employees may also approach IRDAI’s <PERSON> grievance platform or the Insurance Ombudsman, where applicable.\"}]}\n```",
+   "relevancy": "```json\n{\"score\": 5, \"reason\": \"The answer directly and completely provides a detailed list of people and teams to whom the user can escalate their insurance claim.\"}\n```"
+  }
  }
 }

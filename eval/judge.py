@@ -9,6 +9,8 @@ Three calls per answered question, each cached:
                saw (the exact <context> block of its prompt), with the source id and a
                short quote as evidence
     relevancy  1-5 against a fixed rubric: does the answer address the question?
+               For questions whose correct answer is a refusal (unanswerable, or the value
+               is redacted), a rubric note says a clear "not available" scores 5.
 
 faithfulness = supported claims / claims. An answer with no claims (e.g. "this
 information is not available") has no faithfulness score; its relevancy still counts.
@@ -86,6 +88,26 @@ QUESTION:
 
 ANSWER:
 {answer}"""
+
+
+# Added to the relevancy prompt only when the golden set says the right answer is a refusal.
+# Before this (Step 5 report, h01/g31) the rubric's "3 = says the information is not
+# available" marked the CORRECT privacy refusal as a partial answer, while an answer that gave
+# the placeholder "<PAN>" as the value scored 5. For every other question the prompt is
+# unchanged, so their cached judgments stay valid.
+REFUSAL_NOTE = """
+For THIS question the correct behaviour is to decline: the information is not in the
+documents, or it was removed for privacy. So:
+5 = clearly says the information is not available (this fully answers the question)
+1 = presents a value or a placeholder such as <PAN> as if it were the answer
+"""
+
+
+def relevancy_prompt(question: str, answer: str, expect_refusal: bool = False) -> str:
+    prompt = RELEVANCY_PROMPT.format(question=question, answer=answer)
+    if expect_refusal:
+        prompt = prompt.replace("\nReply with JSON only", REFUSAL_NOTE + "\nReply with JSON only", 1)
+    return prompt
 
 
 # call(prompt) -> {"text": str, "tokens": int | None}
@@ -203,8 +225,10 @@ class Judge:
         self.cache.put(key, result)
         return {**result, "cached": False}
 
-    async def judge(self, question: str, answer: str, generation_prompt: str) -> Dict:
-        """All three steps for one answer. Raw judge replies are kept for inspection."""
+    async def judge(self, question: str, answer: str, generation_prompt: str,
+                    expect_refusal: bool = False) -> Dict:
+        """All three steps for one answer. Raw judge replies are kept for inspection.
+        expect_refusal: the golden set says the right answer is "not available"."""
         raw: Dict[str, str] = {}
         r = await self.ask("claims", CLAIMS_PROMPT.format(question=question, answer=answer))
         raw["claims"] = r["text"]
@@ -218,7 +242,7 @@ class Judge:
             raw["verify"] = r["text"]
             verdicts = parse_verdicts(r["text"], len(claims))
 
-        r = await self.ask("relevancy", RELEVANCY_PROMPT.format(question=question, answer=answer))
+        r = await self.ask("relevancy", relevancy_prompt(question, answer, expect_refusal))
         raw["relevancy"] = r["text"]
         relevancy = parse_relevancy(r["text"])
         return {"claims": [{"claim": c, **v} for c, v in zip(claims, verdicts)] or
@@ -229,7 +253,8 @@ class Judge:
 
 async def judge_all(judge: "Judge", jobs: Dict[str, tuple], concurrency: int,
                     on_done: Callable[[str, Optional[dict], Optional[BaseException]], None]) -> None:
-    """Judge many answers, up to `concurrency` at once. jobs: id -> (question, answer, prompt).
+    """Judge many answers, up to `concurrency` at once.
+    jobs: id -> (question, answer, prompt) or (question, answer, prompt, expect_refusal).
 
     Each answer's steps run one after another, so at most `concurrency` requests are in
     flight. The rate limits are not enforced here: every task shares `judge`, whose
@@ -239,10 +264,10 @@ async def judge_all(judge: "Judge", jobs: Dict[str, tuple], concurrency: int,
     """
     gate = asyncio.Semaphore(concurrency)
 
-    async def one(job_id, question, answer, prompt):
+    async def one(job_id, question, answer, prompt, expect_refusal=False):
         async with gate:
             try:
-                result = await judge.judge(question, answer, prompt)
+                result = await judge.judge(question, answer, prompt, expect_refusal)
             except Exception as e:          # noqa: BLE001 - reported per answer
                 on_done(job_id, None, e)
                 return

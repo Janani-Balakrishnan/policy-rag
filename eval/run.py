@@ -675,7 +675,9 @@ async def judge_stage(args) -> None:
             print(f"=== {qid} ({q.type}): {q.question}\nANSWER: {run['records'][qid]['answer']}")
             print_judgment(result, show_raw=True)
 
-    jobs = {qid: (by_id[qid].question, run["records"][qid]["answer"], items[qid].prompt)
+    # Unanswerable questions (g31 included: its value is redacted) expect a refusal.
+    jobs = {qid: (by_id[qid].question, run["records"][qid]["answer"], items[qid].prompt,
+                  not by_id[qid].answerable)
             for qid in targets}
     await jd.judge_all(judge, jobs, args.concurrency, on_done)
     failed = progress["failed"]
@@ -722,6 +724,35 @@ async def human_labels_stage(args) -> None:
         print(f"  {label_id}: {k['question_id']} from {k['run']}")
 
 
+def agreement_stage() -> None:
+    """Validate the filled-in human labels, then compare them with the judge's scores."""
+    from eval import agreement
+
+    rows = [json.loads(line) for line in
+            (Path(__file__).parent / "human_labels.jsonl").read_text(encoding="utf-8").splitlines()
+            if line.strip()]
+    problems = agreement.validate(rows)
+    if problems:
+        raise SystemExit("human_labels.jsonl is not usable:\n  " + "\n  ".join(problems))
+    keys = json.loads((RESULTS_DIR / "human_label_keys.json").read_text(encoding="utf-8"))
+    result = agreement.compare(rows, keys)
+    (RESULTS_DIR / "agreement.json").write_text(
+        json.dumps(result, indent=1, ensure_ascii=False), encoding="utf-8")
+
+    print(f"human labels: {len(rows)} rows, valid")
+    print(f"faithfulness agreement: {result['faithfulness_agree']}/"
+          f"{result['faithfulness_compared']} (no judge verdict, no claims: "
+          f"{', '.join(result['faithfulness_no_verdict']) or '–'})")
+    print(f"relevancy exact: {result['relevancy_exact']}/{result['n']}, "
+          f"within 1: {result['relevancy_within_1']}/{result['n']}")
+    for d in result["disagreements"]:
+        print(f"  {d['label_id']} {d['question_id']} ({d['run']}) disagree on {', '.join(d['on'])}: "
+              f"judge faithfulness {d['judge_faithfulness']}, human {d['human_faithful']}; "
+              f"judge relevancy {d['judge_relevancy']}, human {d['human_relevancy']}\n"
+              f"     note: {d['notes']}")
+    print("saved eval/results/agreement.json")
+
+
 def main(argv=None) -> None:
     parser = argparse.ArgumentParser(prog="python -m eval.run")
     sub = parser.add_subparsers(dest="stage", required=True)
@@ -751,9 +782,13 @@ def main(argv=None) -> None:
     hl = sub.add_parser("human-labels", help="write eval/human_labels.jsonl from judgments")
     hl.add_argument("--runs", required=True, help="comma-separated run names")
     hl.add_argument("--overwrite", action="store_true")
+    sub.add_parser("agreement", help="judge vs human labels, no API calls")
     args = parser.parse_args(argv)
     # Windows consoles default to cp1252, which cannot print ₹, → or –.
     sys.stdout.reconfigure(encoding="utf-8")
+    if args.stage == "agreement":
+        agreement_stage()
+        return
     if args.stage in ("calibrate", "cap-experiment"):
         sys.path.insert(0, str(ROOT))
         calibration_stage() if args.stage == "calibrate" else cap_experiment()

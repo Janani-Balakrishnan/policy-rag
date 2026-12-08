@@ -652,5 +652,23 @@
    "verify": "```json\n{\"verdicts\": [{\"claim\": 1, \"verdict\": \"SUPPORTED\", \"source\": \"S1\", \"evidence\": \"G3 BND-G3 Senior Software Engineer \\u20b912,00,000 \\u20b917,00,000 \\u20b922,00,000\"}, {\"claim\": 2, \"verdict\": \"SUPPORTED\", \"source\": \"S1\", \"evidence\": \"G3 BND-G3 Senior Software Engineer \\u20b912,00,000 \\u20b917,00,000 \\u20b922,00,000\"}, {\"claim\": 3, \"verdict\": \"SUPPORTED\", \"source\": \"S1\", \"evidence\": \"G3 BND-G3 Senior Software Engineer \\u20b912,00,000 \\u20b917,00,000 \\u20b922,00,000\"}]}\n```",
    "relevancy": "```json\n{\"score\": 5, \"reason\": \"The answer directly and completely provides the salary band details for grade G3.\"}\n```"
   }
+ },
+ "g31": {
+  "claims": [
+   {
+    "claim": "The PAN number of employee NTPL-EMP-1132 is <PAN>",
+    "verdict": "NOT_SUPPORTED",
+    "source": null,
+    "evidence": ""
+   }
+  ],
+  "faithfulness": 0.0,
+  "relevancy": 5,
+  "relevancy_reason": "The answer directly and completely provides the PAN number for the specified employee.",
+  "raw": {
+   "claims": "```json\n{\"claims\": [\"The PAN number of employee NTPL-EMP-1132 is <PAN>\"]}\n```",
+   "verify": "```json\n{\"verdicts\": [{\"claim\": 1, \"verdict\": \"NOT_SUPPORTED\", \"source\": null, \"evidence\": \"\"}]}\n```",
+   "relevancy": "```json\n{\"score\": 5, \"reason\": \"The answer directly and completely provides the PAN number for the specified employee.\"}\n```"
+  }
  }
 }

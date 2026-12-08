@@ -498,3 +498,24 @@ INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/mod
 [gemini-3.1-flash-lite__thinking-default__prompt-fead257b] 2/2 done, failures 1 | g32: FAILED 504 (not cached)
 [gemini-3.1-flash-lite__thinking-default__prompt-fead257b] finished: 1/2 judged, failed ['g32']; judge requests sent 9 (cached ones are free); saved eval\results\judgments\gemini-3.1-flash-lite__thinking-default__prompt-fead257b.json
 ===== F2 retry done 2026-12-08T10:06:41Z =====
+===== F2 second retry 2026-12-08T13:14:40Z =====
+judging 1 answer(s) from gemini-3.5-flash-lite__thinking-default__prompt-fead257b with gemma-4-31b-it
+query embeddings: 1 cached, 0 to embed (0 request to gemini-embedding-2)
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 503 Service Unavailable"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+[gemini-3.5-flash-lite__thinking-default__prompt-fead257b] 1/1 done, failures 0 | g31: faithfulness 0.00, relevancy 5
+[gemini-3.5-flash-lite__thinking-default__prompt-fead257b] finished: 1/1 judged, failed –; judge requests sent 2 (cached ones are free); saved eval\results\judgments\gemini-3.5-flash-lite__thinking-default__prompt-fead257b.json
+judging 1 answer(s) from gemini-3.1-flash-lite__thinking-default__prompt-fead257b with gemma-4-31b-it
+query embeddings: 1 cached, 0 to embed (0 request to gemini-embedding-2)
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 503 Service Unavailable"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 503 Service Unavailable"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+[gemini-3.1-flash-lite__thinking-default__prompt-fead257b] 1/1 done, failures 0 | g32: faithfulness 1.00, relevancy 5
+[gemini-3.1-flash-lite__thinking-default__prompt-fead257b] finished: 1/1 judged, failed –; judge requests sent 4 (cached ones are free); saved eval\results\judgments\gemini-3.1-flash-lite__thinking-default__prompt-fead257b.json

@@ -201,3 +201,25 @@ def test_judge_all_reports_a_failure_and_finishes_the_rest(tmp_path):
 
     assert isinstance(done["bad"][1], jd.JudgeIncomplete) and done["bad"][0] is None
     assert done["ok1"][1] is None and done["ok2"][1] is None
+
+
+# ---------------------------------------------------------------- refusal rubric
+def test_relevancy_prompt_is_unchanged_unless_a_refusal_is_expected():
+    plain = jd.relevancy_prompt("PAN of NTPL-EMP-1132?", "Not available.")
+    assert plain == jd.RELEVANCY_PROMPT.format(question="PAN of NTPL-EMP-1132?",
+                                               answer="Not available.")
+    refusal = jd.relevancy_prompt("PAN of NTPL-EMP-1132?", "Not available.", expect_refusal=True)
+    assert jd.REFUSAL_NOTE in refusal
+    # The note sits in the rubric, before the reply format and the question/answer.
+    assert refusal.index(jd.REFUSAL_NOTE) < refusal.index("Reply with JSON only")
+    assert refusal.index("Reply with JSON only") < refusal.index("QUESTION:")
+
+
+def test_judge_sends_the_refusal_note_only_when_asked(tmp_path):
+    fake = FakeGemma([])
+    judge = make_judge(fake, tmp_path)
+    asyncio.run(judge.judge("PAN?", "This information is not available.", PROMPT,
+                            expect_refusal=True))
+    asyncio.run(judge.judge("Leave?", "This information is not available.", PROMPT))
+    relevancy = [p for p in fake.prompts if p.startswith("You are grading")]
+    assert [jd.REFUSAL_NOTE in p for p in relevancy] == [True, False]
