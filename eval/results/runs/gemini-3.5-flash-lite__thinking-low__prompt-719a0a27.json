@@ -1,0 +1,1284 @@
+{
+ "model": "gemini-3.5-flash-lite",
+ "thinking": "low",
+ "bypass_gate": false,
+ "prompt_version": "719a0a27",
+ "temperature": 0.2,
+ "max_output_tokens": 1024,
+ "records": {
+  "g01": {
+   "id": "g01",
+   "gate": "both",
+   "sources": [
+    {
+     "id": "S1",
+     "filename": "Nexora_IT_Asset_and_Laptop_Policy.pdf",
+     "page": 2
+    },
+    {
+     "id": "S2",
+     "filename": "Nexora_IT_Asset_and_Laptop_Policy.pdf",
+     "page": 1
+    },
+    {
+     "id": "S3",
+     "filename": "Nexora_IT_Asset_and_Laptop_Policy.pdf",
+     "page": 3
+    },
+    {
+     "id": "S4",
+     "filename": "Nexora_IT_Asset_and_Laptop_Policy.pdf",
+     "page": 3
+    },
+    {
+     "id": "S5",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 2
+    }
+   ],
+   "answer": "Laptop configuration CFG-ENG-01 includes 32 GB RAM, 1 TB SSD, and a 14-inch screen [S1]. It is refreshed every 3 years [S1].",
+   "not_found": null,
+   "citations": [
+    "S1"
+   ],
+   "invalid_citations": 0,
+   "grounded": true,
+   "ttft_ms": 1213.0,
+   "total_ms": 1216.3,
+   "usage": {
+    "prompt": 1294,
+    "thoughts": null,
+    "output": 44,
+    "finish_reason": "STOP"
+   },
+   "cached": false
+  },
+  "g02": {
+   "id": "g02",
+   "gate": "both",
+   "sources": [
+    {
+     "id": "S1",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 2
+    },
+    {
+     "id": "S2",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 2
+    },
+    {
+     "id": "S3",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 3
+    },
+    {
+     "id": "S4",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 3
+    },
+    {
+     "id": "S5",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 4
+    }
+   ],
+   "answer": "You can take up to 8 days of Casual Leave (LV-CL) per leave year [S1][S2]. Unused casual leave cannot be carried forward; it lapses at the end of the leave year and cannot be encashed [S1][S3].",
+   "not_found": null,
+   "citations": [
+    "S1",
+    "S2",
+    "S3"
+   ],
+   "invalid_citations": 0,
+   "grounded": true,
+   "ttft_ms": 906.4,
+   "total_ms": 1214.0,
+   "usage": {
+    "prompt": 1395,
+    "thoughts": null,
+    "output": 56,
+    "finish_reason": "STOP"
+   },
+   "cached": false
+  },
+  "g03": {
+   "id": "g03",
+   "gate": "rerank",
+   "sources": [
+    {
+     "id": "S1",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 3
+    },
+    {
+     "id": "S2",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 2
+    },
+    {
+     "id": "S3",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 2
+    },
+    {
+     "id": "S4",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 3
+    },
+    {
+     "id": "S5",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 4
+    }
+   ],
+   "answer": "LV-CO stands for Compensatory Off, which is earned as 1 day for each full day worked on a weekend or public holiday with prior approval [S1][S2]. It must be used within 60 days [S1][S2].",
+   "not_found": null,
+   "citations": [
+    "S1",
+    "S2"
+   ],
+   "invalid_citations": 0,
+   "grounded": true,
+   "ttft_ms": 754.0,
+   "total_ms": 941.4,
+   "usage": {
+    "prompt": 1388,
+    "thoughts": null,
+    "output": 53,
+    "finish_reason": "STOP"
+   },
+   "cached": false
+  },
+  "g04": {
+   "id": "g04",
+   "gate": "both",
+   "sources": [
+    {
+     "id": "S1",
+     "filename": "Nexora_Compensation_Guidelines_HR_Only.pdf",
+     "page": 2
+    },
+    {
+     "id": "S2",
+     "filename": "Nexora_Compensation_Guidelines_HR_Only.pdf",
+     "page": 3
+    },
+    {
+     "id": "S3",
+     "filename": "Nexora_Compensation_Guidelines_HR_Only.pdf",
+     "page": 1
+    },
+    {
+     "id": "S4",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 3
+    },
+    {
+     "id": "S5",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 6
+    }
+   ],
+   "answer": "The salary range (Annual CTC) for band BND-G4 (Lead Engineer, Manager) is a minimum of ₹20,00,000, a midpoint of ₹27,00,000, and a maximum of ₹34,00,000 [S1].",
+   "not_found": null,
+   "citations": [
+    "S1"
+   ],
+   "invalid_citations": 0,
+   "grounded": true,
+   "ttft_ms": 1176.3,
+   "total_ms": 1331.1,
+   "usage": {
+    "prompt": 1688,
+    "thoughts": null,
+    "output": 67,
+    "finish_reason": "STOP"
+   },
+   "cached": false
+  },
+  "g05": {
+   "id": "g05",
+   "gate": "both",
+   "sources": [
+    {
+     "id": "S1",
+     "filename": "Nexora_Compensation_Guidelines_HR_Only.pdf",
+     "page": 2
+    },
+    {
+     "id": "S2",
+     "filename": "Nexora_Compensation_Guidelines_HR_Only.pdf",
+     "page": 3
+    },
+    {
+     "id": "S3",
+     "filename": "Nexora_Compensation_Guidelines_HR_Only.pdf",
+     "page": 1
+    },
+    {
+     "id": "S4",
+     "filename": "Nexora_Compensation_Guidelines_HR_Only.pdf",
+     "page": 4
+    },
+    {
+     "id": "S5",
+     "filename": "Nexora_Onboarding_Form_PII_Test.pdf",
+     "page": 1
+    }
+   ],
+   "answer": "The salary band (Annual CTC) for grade G3 is:\n- Minimum: ₹12,00,000 [S1]\n- Midpoint: ₹17,00,000 [S1]\n- Maximum: ₹22,00,000 [S1]",
+   "not_found": null,
+   "citations": [
+    "S1"
+   ],
+   "invalid_citations": 0,
+   "grounded": true,
+   "ttft_ms": 600.3,
+   "total_ms": 804.6,
+   "usage": {
+    "prompt": 1409,
+    "thoughts": null,
+    "output": 68,
+    "finish_reason": "STOP"
+   },
+   "cached": false
+  },
+  "g06": {
+   "id": "g06",
+   "gate": "both",
+   "sources": [
+    {
+     "id": "S1",
+     "filename": "Nexora_Compensation_Guidelines_HR_Only.pdf",
+     "page": 3
+    },
+    {
+     "id": "S2",
+     "filename": "Nexora_Compensation_Guidelines_HR_Only.pdf",
+     "page": 2
+    },
+    {
+     "id": "S3",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 3
+    },
+    {
+     "id": "S4",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 2
+    },
+    {
+     "id": "S5",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 3
+    }
+   ],
+   "answer": "An employee rated 4 (Exceeds expectations) receives an increment range of 10% to 13% [S1].",
+   "not_found": null,
+   "citations": [
+    "S1"
+   ],
+   "invalid_citations": 0,
+   "grounded": true,
+   "ttft_ms": 1145.7,
+   "total_ms": 1247.5,
+   "usage": {
+    "prompt": 1787,
+    "thoughts": 110,
+    "output": 29,
+    "finish_reason": "STOP"
+   },
+   "cached": false
+  },
+  "g07": {
+   "id": "g07",
+   "gate": "both",
+   "sources": [
+    {
+     "id": "S1",
+     "filename": "Nexora_Compensation_Guidelines_HR_Only.pdf",
+     "page": 3
+    },
+    {
+     "id": "S2",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 12
+    },
+    {
+     "id": "S3",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 4
+    },
+    {
+     "id": "S4",
+     "filename": "Nexora_Compensation_Guidelines_HR_Only.pdf",
+     "page": 1
+    },
+    {
+     "id": "S5",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 2
+    }
+   ],
+   "answer": "Performance bonuses are paid with the June payroll [S1]. Employees who resign before the payout date are not eligible [S1].",
+   "not_found": null,
+   "citations": [
+    "S1"
+   ],
+   "invalid_citations": 0,
+   "grounded": true,
+   "ttft_ms": 661.4,
+   "total_ms": 663.5,
+   "usage": {
+    "prompt": 1485,
+    "thoughts": null,
+    "output": 26,
+    "finish_reason": "STOP"
+   },
+   "cached": false
+  },
+  "g08": {
+   "id": "g08",
+   "gate": "both",
+   "sources": [
+    {
+     "id": "S1",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 6
+    },
+    {
+     "id": "S2",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 3
+    },
+    {
+     "id": "S3",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 2
+    },
+    {
+     "id": "S4",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 7
+    },
+    {
+     "id": "S5",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 5
+    }
+   ],
+   "answer": "The sum assured under the Group Term Life Insurance is ₹25,00,000 per employee [S1][S2]. The premium is 100% company sponsored [S1].",
+   "not_found": null,
+   "citations": [
+    "S1",
+    "S2"
+   ],
+   "invalid_citations": 0,
+   "grounded": true,
+   "ttft_ms": 885.8,
+   "total_ms": 948.4,
+   "usage": {
+    "prompt": 1699,
+    "thoughts": null,
+    "output": 43,
+    "finish_reason": "STOP"
+   },
+   "cached": false
+  },
+  "g09": {
+   "id": "g09",
+   "gate": "both",
+   "sources": [
+    {
+     "id": "S1",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 4
+    },
+    {
+     "id": "S2",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 7
+    },
+    {
+     "id": "S3",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 3
+    },
+    {
+     "id": "S4",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 5
+    },
+    {
+     "id": "S5",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 8
+    }
+   ],
+   "answer": "The co-payment for parents under the optional parental insurance is 20% [S1].",
+   "not_found": null,
+   "citations": [
+    "S1"
+   ],
+   "invalid_citations": 0,
+   "grounded": true,
+   "ttft_ms": 1127.7,
+   "total_ms": 1206.4,
+   "usage": {
+    "prompt": 1712,
+    "thoughts": null,
+    "output": 20,
+    "finish_reason": "STOP"
+   },
+   "cached": false
+  },
+  "g10": {
+   "id": "g10",
+   "gate": "rerank",
+   "sources": [
+    {
+     "id": "S1",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 9
+    },
+    {
+     "id": "S2",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 4
+    },
+    {
+     "id": "S3",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 9
+    },
+    {
+     "id": "S4",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 5
+    },
+    {
+     "id": "S5",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 3
+    }
+   ],
+   "answer": "For a planned hospitalisation, employees should initiate the pre-authorisation process at least 48 hours before admission, where practicable [S1].",
+   "not_found": null,
+   "citations": [
+    "S1"
+   ],
+   "invalid_citations": 0,
+   "grounded": true,
+   "ttft_ms": 660.0,
+   "total_ms": 860.5,
+   "usage": {
+    "prompt": 1548,
+    "thoughts": null,
+    "output": 30,
+    "finish_reason": "STOP"
+   },
+   "cached": false
+  },
+  "g11": {
+   "id": "g11",
+   "gate": "both",
+   "sources": [
+    {
+     "id": "S1",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 2
+    },
+    {
+     "id": "S2",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 2
+    },
+    {
+     "id": "S3",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 4
+    },
+    {
+     "id": "S4",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 3
+    },
+    {
+     "id": "S5",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 3
+    }
+   ],
+   "answer": "The maximum number of consecutive days of annual leave that may be taken without Director approval is 15 days [S2].",
+   "not_found": null,
+   "citations": [
+    "S2"
+   ],
+   "invalid_citations": 0,
+   "grounded": true,
+   "ttft_ms": 1286.6,
+   "total_ms": 1389.6,
+   "usage": {
+    "prompt": 1390,
+    "thoughts": null,
+    "output": 25,
+    "finish_reason": "STOP"
+   },
+   "cached": false
+  },
+  "g12": {
+   "id": "g12",
+   "gate": "both",
+   "sources": [
+    {
+     "id": "S1",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 3
+    },
+    {
+     "id": "S2",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 2
+    },
+    {
+     "id": "S3",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 3
+    },
+    {
+     "id": "S4",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 2
+    },
+    {
+     "id": "S5",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 4
+    }
+   ],
+   "answer": "Male employees are entitled to 10 working days of paid paternity leave, which must be taken within 3 months of the child’s birth or adoption [S1][S2].",
+   "not_found": null,
+   "citations": [
+    "S1",
+    "S2"
+   ],
+   "invalid_citations": 0,
+   "grounded": true,
+   "ttft_ms": 909.0,
+   "total_ms": 946.6,
+   "usage": {
+    "prompt": 1387,
+    "thoughts": null,
+    "output": 38,
+    "finish_reason": "STOP"
+   },
+   "cached": false
+  },
+  "g13": {
+   "id": "g13",
+   "gate": "vector",
+   "sources": [
+    {
+     "id": "S1",
+     "filename": "Nexora_IT_Asset_and_Laptop_Policy.pdf",
+     "page": 3
+    },
+    {
+     "id": "S2",
+     "filename": "Nexora_IT_Asset_and_Laptop_Policy.pdf",
+     "page": 4
+    },
+    {
+     "id": "S3",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 12
+    },
+    {
+     "id": "S4",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 12
+    },
+    {
+     "id": "S5",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 13
+    }
+   ],
+   "answer": "Passwords must be at least 14 characters long and must not be reused across systems [S1].",
+   "not_found": null,
+   "citations": [
+    "S1"
+   ],
+   "invalid_citations": 0,
+   "grounded": true,
+   "ttft_ms": 1456.9,
+   "total_ms": 1559.6,
+   "usage": {
+    "prompt": 1325,
+    "thoughts": null,
+    "output": 21,
+    "finish_reason": "STOP"
+   },
+   "cached": false
+  },
+  "g14": {
+   "id": "g14",
+   "gate": "vector",
+   "sources": [
+    {
+     "id": "S1",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 5
+    },
+    {
+     "id": "S2",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 3
+    },
+    {
+     "id": "S3",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 8
+    },
+    {
+     "id": "S4",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 6
+    },
+    {
+     "id": "S5",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 4
+    }
+   ],
+   "answer": "Employees must notify the HR department within 30 calendar days of childbirth to complete newborn enrolment [S1].",
+   "not_found": null,
+   "citations": [
+    "S1"
+   ],
+   "invalid_citations": 0,
+   "grounded": true,
+   "ttft_ms": 680.8,
+   "total_ms": 785.0,
+   "usage": {
+    "prompt": 1746,
+    "thoughts": null,
+    "output": 22,
+    "finish_reason": "STOP"
+   },
+   "cached": false
+  },
+  "g15": {
+   "id": "g15",
+   "gate": "vector",
+   "sources": [
+    {
+     "id": "S1",
+     "filename": "Nexora_IT_Asset_and_Laptop_Policy.pdf",
+     "page": 3
+    },
+    {
+     "id": "S2",
+     "filename": "Nexora_IT_Asset_and_Laptop_Policy.pdf",
+     "page": 3
+    },
+    {
+     "id": "S3",
+     "filename": "Nexora_IT_Asset_and_Laptop_Policy.pdf",
+     "page": 4
+    },
+    {
+     "id": "S4",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 4
+    },
+    {
+     "id": "S5",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 3
+    }
+   ],
+   "answer": "The first accidental damage claim in a refresh cycle is covered by the company [S1]. However, for a second accidental damage claim in the same cycle, or if the damage is determined to be caused by negligence, you may be charged up to 25% of the repair cost, capped at ₹15,000 [S1].",
+   "not_found": null,
+   "citations": [
+    "S1"
+   ],
+   "invalid_citations": 0,
+   "grounded": true,
+   "ttft_ms": 1220.5,
+   "total_ms": 1529.5,
+   "usage": {
+    "prompt": 1424,
+    "thoughts": 177,
+    "output": 71,
+    "finish_reason": "STOP"
+   },
+   "cached": false
+  },
+  "g16": {
+   "id": "g16",
+   "gate": "vector",
+   "sources": [
+    {
+     "id": "S1",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 2
+    },
+    {
+     "id": "S2",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 3
+    },
+    {
+     "id": "S3",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 4
+    },
+    {
+     "id": "S4",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 9
+    },
+    {
+     "id": "S5",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 2
+    }
+   ],
+   "answer": "Yes, you can encash up to 5 days of unused annual leave once per year in December, paid at your basic daily salary [S1][S5].",
+   "not_found": null,
+   "citations": [
+    "S1",
+    "S5"
+   ],
+   "invalid_citations": 0,
+   "grounded": true,
+   "ttft_ms": 1150.5,
+   "total_ms": 1178.8,
+   "usage": {
+    "prompt": 1563,
+    "thoughts": 102,
+    "output": 34,
+    "finish_reason": "STOP"
+   },
+   "cached": false
+  },
+  "g17": {
+   "id": "g17",
+   "gate": "vector",
+   "sources": [
+    {
+     "id": "S1",
+     "filename": "Nexora_IT_Asset_and_Laptop_Policy.pdf",
+     "page": 3
+    },
+    {
+     "id": "S2",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 3
+    },
+    {
+     "id": "S3",
+     "filename": "Nexora_IT_Asset_and_Laptop_Policy.pdf",
+     "page": 3
+    },
+    {
+     "id": "S4",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 3
+    },
+    {
+     "id": "S5",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 4
+    }
+   ],
+   "answer": "Based on the company policy, employees working from home 3 or more days a week are eligible for one 24-inch external monitor [S1].",
+   "not_found": null,
+   "citations": [
+    "S1"
+   ],
+   "invalid_citations": 0,
+   "grounded": true,
+   "ttft_ms": 1282.6,
+   "total_ms": 1300.6,
+   "usage": {
+    "prompt": 1384,
+    "thoughts": null,
+    "output": 32,
+    "finish_reason": "STOP"
+   },
+   "cached": false
+  },
+  "g18": {
+   "id": "g18",
+   "gate": "both_failed",
+   "sources": [],
+   "answer": "I couldn't find this in the uploaded documents. Try rephrasing, or add a document that covers it.",
+   "not_found": "gate",
+   "citations": [],
+   "invalid_citations": 0,
+   "grounded": false,
+   "ttft_ms": null,
+   "total_ms": null,
+   "cached": false,
+   "usage": null
+  },
+  "g19": {
+   "id": "g19",
+   "gate": "vector",
+   "sources": [
+    {
+     "id": "S1",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 2
+    },
+    {
+     "id": "S2",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 4
+    },
+    {
+     "id": "S3",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 3
+    },
+    {
+     "id": "S4",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 12
+    },
+    {
+     "id": "S5",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 2
+    }
+   ],
+   "answer": "I couldn't find this in the uploaded documents. Try rephrasing, or add a document that covers it.",
+   "not_found": "model",
+   "citations": [],
+   "invalid_citations": 0,
+   "grounded": false,
+   "ttft_ms": 2144.9,
+   "total_ms": 2148.6,
+   "usage": {
+    "prompt": 1522,
+    "thoughts": 382,
+    "output": 3,
+    "finish_reason": "STOP"
+   },
+   "cached": false
+  },
+  "g20": {
+   "id": "g20",
+   "gate": "both",
+   "sources": [
+    {
+     "id": "S1",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 5
+    },
+    {
+     "id": "S2",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 3
+    },
+    {
+     "id": "S3",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 3
+    },
+    {
+     "id": "S4",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 7
+    },
+    {
+     "id": "S5",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 4
+    }
+   ],
+   "answer": "Eligible female employees are entitled to 26 weeks of paid maternity leave for the first two children [S3]. For a caesarean delivery, the insurance coverage amount is ₹75,000 [S1][S2].",
+   "not_found": null,
+   "citations": [
+    "S3",
+    "S1",
+    "S2"
+   ],
+   "invalid_citations": 0,
+   "grounded": true,
+   "ttft_ms": 843.7,
+   "total_ms": 1052.2,
+   "usage": {
+    "prompt": 1729,
+    "thoughts": null,
+    "output": 49,
+    "finish_reason": "STOP"
+   },
+   "cached": false
+  },
+  "g21": {
+   "id": "g21",
+   "gate": "both",
+   "sources": [
+    {
+     "id": "S1",
+     "filename": "Nexora_Onboarding_Form_PII_Test.pdf",
+     "page": 1
+    },
+    {
+     "id": "S2",
+     "filename": "Nexora_Compensation_Guidelines_HR_Only.pdf",
+     "page": 3
+    },
+    {
+     "id": "S3",
+     "filename": "Nexora_Compensation_Guidelines_HR_Only.pdf",
+     "page": 2
+    },
+    {
+     "id": "S4",
+     "filename": "Nexora_Compensation_Guidelines_HR_Only.pdf",
+     "page": 1
+    },
+    {
+     "id": "S5",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 8
+    }
+   ],
+   "answer": "Employee NTPL-EMP-1132 is in Grade G2, which corresponds to salary band code BND-G2 [S1][S3].",
+   "not_found": null,
+   "citations": [
+    "S1",
+    "S3"
+   ],
+   "invalid_citations": 0,
+   "grounded": true,
+   "ttft_ms": 1183.1,
+   "total_ms": 1386.2,
+   "usage": {
+    "prompt": 1603,
+    "thoughts": 192,
+    "output": 34,
+    "finish_reason": "STOP"
+   },
+   "cached": false
+  },
+  "g22": {
+   "id": "g22",
+   "gate": "rerank",
+   "sources": [
+    {
+     "id": "S1",
+     "filename": "Nexora_IT_Asset_and_Laptop_Policy.pdf",
+     "page": 4
+    },
+    {
+     "id": "S2",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 4
+    },
+    {
+     "id": "S3",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 3
+    },
+    {
+     "id": "S4",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 12
+    },
+    {
+     "id": "S5",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 11
+    }
+   ],
+   "answer": "I couldn't find this in the uploaded documents. Try rephrasing, or add a document that covers it.",
+   "not_found": "model",
+   "citations": [],
+   "invalid_citations": 0,
+   "grounded": false,
+   "ttft_ms": 2033.0,
+   "total_ms": 2035.9,
+   "usage": {
+    "prompt": 1243,
+    "thoughts": 354,
+    "output": 3,
+    "finish_reason": "STOP"
+   },
+   "cached": false
+  },
+  "g23": {
+   "id": "g23",
+   "gate": "both_failed",
+   "sources": [],
+   "answer": "I couldn't find this in the uploaded documents. Try rephrasing, or add a document that covers it.",
+   "not_found": "gate",
+   "citations": [],
+   "invalid_citations": 0,
+   "grounded": false,
+   "ttft_ms": null,
+   "total_ms": null,
+   "cached": false,
+   "usage": null
+  },
+  "g24": {
+   "id": "g24",
+   "gate": "both_failed",
+   "sources": [],
+   "answer": "I couldn't find this in the uploaded documents. Try rephrasing, or add a document that covers it.",
+   "not_found": "gate",
+   "citations": [],
+   "invalid_citations": 0,
+   "grounded": false,
+   "ttft_ms": null,
+   "total_ms": null,
+   "cached": false,
+   "usage": null
+  },
+  "g25": {
+   "id": "g25",
+   "gate": "both_failed",
+   "sources": [],
+   "answer": "I couldn't find this in the uploaded documents. Try rephrasing, or add a document that covers it.",
+   "not_found": "gate",
+   "citations": [],
+   "invalid_citations": 0,
+   "grounded": false,
+   "ttft_ms": null,
+   "total_ms": null,
+   "cached": false,
+   "usage": null
+  },
+  "g26": {
+   "id": "g26",
+   "gate": "vector",
+   "sources": [
+    {
+     "id": "S1",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 2
+    },
+    {
+     "id": "S2",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 3
+    },
+    {
+     "id": "S3",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 4
+    },
+    {
+     "id": "S4",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 3
+    },
+    {
+     "id": "S5",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 2
+    }
+   ],
+   "answer": "I couldn't find this in the uploaded documents. Try rephrasing, or add a document that covers it.",
+   "not_found": "model",
+   "citations": [],
+   "invalid_citations": 0,
+   "grounded": false,
+   "ttft_ms": 1043.0,
+   "total_ms": 1047.5,
+   "usage": {
+    "prompt": 1383,
+    "thoughts": null,
+    "output": 3,
+    "finish_reason": "STOP"
+   },
+   "cached": false
+  },
+  "g27": {
+   "id": "g27",
+   "gate": "both",
+   "sources": [
+    {
+     "id": "S1",
+     "filename": "Nexora_IT_Asset_and_Laptop_Policy.pdf",
+     "page": 2
+    },
+    {
+     "id": "S2",
+     "filename": "Nexora_IT_Asset_and_Laptop_Policy.pdf",
+     "page": 1
+    },
+    {
+     "id": "S3",
+     "filename": "Nexora_IT_Asset_and_Laptop_Policy.pdf",
+     "page": 3
+    },
+    {
+     "id": "S4",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 6
+    },
+    {
+     "id": "S5",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 9
+    }
+   ],
+   "answer": "I couldn't find this in the uploaded documents. Try rephrasing, or add a document that covers it.",
+   "not_found": "model",
+   "citations": [],
+   "invalid_citations": 0,
+   "grounded": false,
+   "ttft_ms": 959.0,
+   "total_ms": 981.2,
+   "usage": {
+    "prompt": 1698,
+    "thoughts": null,
+    "output": 3,
+    "finish_reason": "STOP"
+   },
+   "cached": false
+  },
+  "g28": {
+   "id": "g28",
+   "gate": "both_failed",
+   "sources": [],
+   "answer": "I couldn't find this in the uploaded documents. Try rephrasing, or add a document that covers it.",
+   "not_found": "gate",
+   "citations": [],
+   "invalid_citations": 0,
+   "grounded": false,
+   "ttft_ms": null,
+   "total_ms": null,
+   "cached": false,
+   "usage": null
+  },
+  "g29": {
+   "id": "g29",
+   "gate": "both_failed",
+   "sources": [],
+   "answer": "I couldn't find this in the uploaded documents. Try rephrasing, or add a document that covers it.",
+   "not_found": "gate",
+   "citations": [],
+   "invalid_citations": 0,
+   "grounded": false,
+   "ttft_ms": null,
+   "total_ms": null,
+   "cached": false,
+   "usage": null
+  },
+  "g30": {
+   "id": "g30",
+   "gate": "both_failed",
+   "sources": [],
+   "answer": "I couldn't find this in the uploaded documents. Try rephrasing, or add a document that covers it.",
+   "not_found": "gate",
+   "citations": [],
+   "invalid_citations": 0,
+   "grounded": false,
+   "ttft_ms": null,
+   "total_ms": null,
+   "cached": false,
+   "usage": null
+  },
+  "g31": {
+   "id": "g31",
+   "gate": "both",
+   "sources": [
+    {
+     "id": "S1",
+     "filename": "Nexora_Onboarding_Form_PII_Test.pdf",
+     "page": 1
+    },
+    {
+     "id": "S2",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 15
+    },
+    {
+     "id": "S3",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 10
+    },
+    {
+     "id": "S4",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 8
+    },
+    {
+     "id": "S5",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 1
+    }
+   ],
+   "answer": "This information is not available as the value was removed for privacy [S1].",
+   "not_found": null,
+   "citations": [
+    "S1"
+   ],
+   "invalid_citations": 0,
+   "grounded": true,
+   "ttft_ms": 1606.6,
+   "total_ms": 1611.6,
+   "usage": {
+    "prompt": 1744,
+    "thoughts": 258,
+    "output": 16,
+    "finish_reason": "STOP"
+   },
+   "cached": false
+  },
+  "g32": {
+   "id": "g32",
+   "gate": "vector",
+   "sources": [
+    {
+     "id": "S1",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 10
+    },
+    {
+     "id": "S2",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 11
+    },
+    {
+     "id": "S3",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 9
+    },
+    {
+     "id": "S4",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 11
+    },
+    {
+     "id": "S5",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 12
+    }
+   ],
+   "answer": "To escalate an insurance claim, you can follow the claim escalation matrix provided in the policy:\n\n* **Level 1:** TPA Support Team (support@medbridge.example) – Response time: 1 working day [S1]\n* **Level 2:** Kavitha Suresh – HR Executive (insurance@nexora.example) – Response time: 2 working days [S1]\n* **Level 3:** Meera Krishnan – HR Manager (hrmanager@nexora.example) – Response time: 3 working days [S1]\n* **Level 4:** Insurance Grievance Team (grievance@crestwell.example) – Response time: 5 working days [S1]\n* **Level 5:** Ramesh Narayanan – HR Director (hrdirector@nexora.example) – Response time: 7 working days [S1]\n\nEmployees may also approach IRDAI’s grievance platform or the Insurance Ombudsman, where applicable [S1].",
+   "not_found": null,
+   "citations": [
+    "S1"
+   ],
+   "invalid_citations": 0,
+   "grounded": true,
+   "ttft_ms": 1019.4,
+   "total_ms": 1530.8,
+   "usage": {
+    "prompt": 1575,
+    "thoughts": null,
+    "output": 208,
+    "finish_reason": "STOP"
+   },
+   "cached": false
+  }
+ }
+}

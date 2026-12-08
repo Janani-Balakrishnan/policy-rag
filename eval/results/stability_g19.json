@@ -1,0 +1,148 @@
+{
+ "model": "gemini-3.5-flash-lite",
+ "thinking": "low",
+ "prompt_version": "719a0a27",
+ "samples": [
+  {
+   "sample": 1,
+   "requests": 1,
+   "id": "g19",
+   "gate": "vector",
+   "sources": [
+    {
+     "id": "S1",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 2
+    },
+    {
+     "id": "S2",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 4
+    },
+    {
+     "id": "S3",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 3
+    },
+    {
+     "id": "S4",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 12
+    },
+    {
+     "id": "S5",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 2
+    }
+   ],
+   "answer": "I couldn't find this in the uploaded documents. Try rephrasing, or add a document that covers it.",
+   "not_found": "model",
+   "citations": [],
+   "invalid_citations": 0,
+   "grounded": false,
+   "ttft_ms": 2826.3,
+   "total_ms": 2827.9,
+   "usage": {
+    "prompt": 1522,
+    "thoughts": 483,
+    "output": 3,
+    "finish_reason": "STOP"
+   },
+   "cached": false
+  },
+  {
+   "sample": 2,
+   "requests": 1,
+   "id": "g19",
+   "gate": "vector",
+   "sources": [
+    {
+     "id": "S1",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 2
+    },
+    {
+     "id": "S2",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 4
+    },
+    {
+     "id": "S3",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 3
+    },
+    {
+     "id": "S4",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 12
+    },
+    {
+     "id": "S5",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 2
+    }
+   ],
+   "answer": "I couldn't find this in the uploaded documents. Try rephrasing, or add a document that covers it.",
+   "not_found": "model",
+   "citations": [],
+   "invalid_citations": 0,
+   "grounded": false,
+   "ttft_ms": 2145.9,
+   "total_ms": 2156.5,
+   "usage": {
+    "prompt": 1522,
+    "thoughts": 601,
+    "output": 3,
+    "finish_reason": "STOP"
+   },
+   "cached": false
+  },
+  {
+   "sample": 3,
+   "requests": 1,
+   "id": "g19",
+   "gate": "vector",
+   "sources": [
+    {
+     "id": "S1",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 2
+    },
+    {
+     "id": "S2",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 4
+    },
+    {
+     "id": "S3",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 3
+    },
+    {
+     "id": "S4",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 12
+    },
+    {
+     "id": "S5",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 2
+    }
+   ],
+   "answer": "I couldn't find this in the uploaded documents. Try rephrasing, or add a document that covers it.",
+   "not_found": "model",
+   "citations": [],
+   "invalid_citations": 0,
+   "grounded": false,
+   "ttft_ms": 2827.7,
+   "total_ms": 2902.1,
+   "usage": {
+    "prompt": 1522,
+    "thoughts": 746,
+    "output": 3,
+    "finish_reason": "STOP"
+   },
+   "cached": false
+  }
+ ]
+}

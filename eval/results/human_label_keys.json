@@ -1,0 +1,62 @@
+{
+ "h01": {
+  "run": "gemini-3.5-flash-lite__thinking-low__prompt-719a0a27",
+  "question_id": "g31",
+  "judge_faithfulness": null,
+  "judge_relevancy": 3
+ },
+ "h02": {
+  "run": "gemini-3.1-flash-lite__thinking-default__prompt-fead257b",
+  "question_id": "g01",
+  "judge_faithfulness": 1.0,
+  "judge_relevancy": 5
+ },
+ "h03": {
+  "run": "gemini-3.5-flash-lite__thinking-default__prompt-fead257b",
+  "question_id": "g02",
+  "judge_faithfulness": 1.0,
+  "judge_relevancy": 5
+ },
+ "h04": {
+  "run": "gemini-3.5-flash-lite__thinking-low__prompt-719a0a27",
+  "question_id": "g03",
+  "judge_faithfulness": 1.0,
+  "judge_relevancy": 5
+ },
+ "h05": {
+  "run": "gemini-3.1-flash-lite__thinking-default__prompt-fead257b",
+  "question_id": "g20",
+  "judge_faithfulness": 1.0,
+  "judge_relevancy": 5
+ },
+ "h06": {
+  "run": "gemini-3.5-flash-lite__thinking-default__prompt-fead257b",
+  "question_id": "g21",
+  "judge_faithfulness": 1.0,
+  "judge_relevancy": 5
+ },
+ "h07": {
+  "run": "gemini-3.1-flash-lite__thinking-default__prompt-fead257b",
+  "question_id": "g14",
+  "judge_faithfulness": 1.0,
+  "judge_relevancy": 5
+ },
+ "h08": {
+  "run": "gemini-3.5-flash-lite__thinking-default__prompt-fead257b",
+  "question_id": "g15",
+  "judge_faithfulness": 1.0,
+  "judge_relevancy": 5
+ },
+ "h09": {
+  "run": "gemini-3.5-flash-lite__thinking-low__prompt-719a0a27",
+  "question_id": "g16",
+  "judge_faithfulness": 1.0,
+  "judge_relevancy": 5
+ },
+ "h10": {
+  "run": "gemini-3.1-flash-lite__thinking-default__prompt-fead257b",
+  "question_id": "g05",
+  "judge_faithfulness": 1.0,
+  "judge_relevancy": 5
+ }
+}

@@ -1,0 +1,518 @@
+{
+ "g01": {
+  "claims": [
+   {
+    "claim": "Laptop configuration CFG-ENG-01 includes 32 GB RAM",
+    "verdict": "SUPPORTED",
+    "source": "S1",
+    "evidence": "Engineering and Data CFG-ENG-01 32 GB RAM"
+   },
+   {
+    "claim": "Laptop configuration CFG-ENG-01 includes a 1 TB SSD",
+    "verdict": "SUPPORTED",
+    "source": "S1",
+    "evidence": "Engineering and Data CFG-ENG-01 32 GB RAM, 1 TB SSD"
+   },
+   {
+    "claim": "Laptop configuration CFG-ENG-01 includes a 14-inch screen",
+    "verdict": "SUPPORTED",
+    "source": "S1",
+    "evidence": "Engineering and Data CFG-ENG-01 32 GB RAM, 1 TB SSD, 14-inch"
+   },
+   {
+    "claim": "Laptop configuration CFG-ENG-01 is refreshed every 3 years",
+    "verdict": "SUPPORTED",
+    "source": "S1",
+    "evidence": "Engineering and Data CFG-ENG-01 32 GB RAM, 1 TB SSD, 14-inch 3 years"
+   }
+  ],
+  "faithfulness": 1.0,
+  "relevancy": 5,
+  "relevancy_reason": "The answer directly and completely addresses both parts of the question.",
+  "raw": {
+   "claims": "```json\n{\"claims\": [\"Laptop configuration CFG-ENG-01 includes 32 GB RAM\", \"Laptop configuration CFG-ENG-01 includes a 1 TB SSD\", \"Laptop configuration CFG-ENG-01 includes a 14-inch screen\", \"Laptop configuration CFG-ENG-01 is refreshed every 3 years\"]}\n```",
+   "verify": "```json\n{\"verdicts\": [{\"claim\": 1, \"verdict\": \"SUPPORTED\", \"source\": \"S1\", \"evidence\": \"Engineering and Data CFG-ENG-01 32 GB RAM\"}, {\"claim\": 2, \"verdict\": \"SUPPORTED\", \"source\": \"S1\", \"evidence\": \"Engineering and Data CFG-ENG-01 32 GB RAM, 1 TB SSD\"}, {\"claim\": 3, \"verdict\": \"SUPPORTED\", \"source\": \"S1\", \"evidence\": \"Engineering and Data CFG-ENG-01 32 GB RAM, 1 TB SSD, 14-inch\"}, {\"claim\": 4, \"verdict\": \"SUPPORTED\", \"source\": \"S1\", \"evidence\": \"Engineering and Data CFG-ENG-01 32 GB RAM, 1 TB SSD, 14-inch 3 years\"}]}\n```",
+   "relevancy": "```json\n{\"score\": 5, \"reason\": \"The answer directly and completely addresses both parts of the question.\"}\n```"
+  }
+ },
+ "g02": {
+  "claims": [
+   {
+    "claim": "The entitlement for Casual Leave (LV-CL) is 8 days per year.",
+    "verdict": "SUPPORTED",
+    "source": "S1",
+    "evidence": "Casual Leave LV-CL 8"
+   },
+   {
+    "claim": "Unused casual leave cannot be carried forward.",
+    "verdict": "SUPPORTED",
+    "source": "S1",
+    "evidence": "Casual Leave LV-CL 8 Not allowed"
+   },
+   {
+    "claim": "Unused casual leave lapses at the end of the leave year.",
+    "verdict": "SUPPORTED",
+    "source": "S3",
+    "evidence": "Unused casual leave lapses at the end of the leave year"
+   }
+  ],
+  "faithfulness": 1.0,
+  "relevancy": 5,
+  "relevancy_reason": "The answer directly and completely addresses both parts of the question.",
+  "raw": {
+   "claims": "```json\n{\"claims\": [\"The entitlement for Casual Leave (LV-CL) is 8 days per year.\", \"Unused casual leave cannot be carried forward.\", \"Unused casual leave lapses at the end of the leave year.\"]}\n```",
+   "verify": "```json\n{\"verdicts\": [{\"claim\": 1, \"verdict\": \"SUPPORTED\", \"source\": \"S1\", \"evidence\": \"Casual Leave LV-CL 8\"}, {\"claim\": 2, \"verdict\": \"SUPPORTED\", \"source\": \"S1\", \"evidence\": \"Casual Leave LV-CL 8 Not allowed\"}, {\"claim\": 3, \"verdict\": \"SUPPORTED\", \"source\": \"S3\", \"evidence\": \"Unused casual leave lapses at the end of the leave year\"}]}\n```",
+   "relevancy": "```json\n{\"score\": 5, \"reason\": \"The answer directly and completely addresses both parts of the question.\"}\n```"
+  }
+ },
+ "g06": {
+  "claims": [
+   {
+    "claim": "An employee rated 4 (Exceeds expectations) receives an increment range of 10% to 13%",
+    "verdict": "SUPPORTED",
+    "source": "S1",
+    "evidence": "4 – Exceeds expectations 10% to 13%"
+   }
+  ],
+  "faithfulness": 1.0,
+  "relevancy": 5,
+  "relevancy_reason": "The answer directly and completely provides the increment range for the specified rating.",
+  "raw": {
+   "claims": "```json\n{\"claims\": [\"An employee rated 4 (Exceeds expectations) receives an increment range of 10% to 13%\"]}\n```",
+   "verify": "```json\n{\"verdicts\": [{\"claim\": 1, \"verdict\": \"SUPPORTED\", \"source\": \"S1\", \"evidence\": \"4 – Exceeds expectations 10% to 13%\"}]}\n```",
+   "relevancy": "```json\n{\"score\": 5, \"reason\": \"The answer directly and completely provides the increment range for the specified rating.\"}\n```"
+  }
+ },
+ "g07": {
+  "claims": [
+   {
+    "claim": "Performance bonuses are paid with the June payroll",
+    "verdict": "SUPPORTED",
+    "source": "S1",
+    "evidence": "Bonuses are paid with the June payroll."
+   },
+   {
+    "claim": "Employees who resign before the payout date are not eligible for performance bonuses",
+    "verdict": "SUPPORTED",
+    "source": "S1",
+    "evidence": "Employees who resign before the payout date are not eligible."
+   }
+  ],
+  "faithfulness": 1.0,
+  "relevancy": 5,
+  "relevancy_reason": "The answer directly and completely addresses both parts of the question.",
+  "raw": {
+   "claims": "```json\n{\"claims\": [\"Performance bonuses are paid with the June payroll\", \"Employees who resign before the payout date are not eligible for performance bonuses\"]}\n```",
+   "verify": "```json\n{\"verdicts\": [{\"claim\": 1, \"verdict\": \"SUPPORTED\", \"source\": \"S1\", \"evidence\": \"Bonuses are paid with the June payroll.\"}, {\"claim\": 2, \"verdict\": \"SUPPORTED\", \"source\": \"S1\", \"evidence\": \"Employees who resign before the payout date are not eligible.\"}]}\n```",
+   "relevancy": "```json\n{\"score\": 5, \"reason\": \"The answer directly and completely addresses both parts of the question.\"}\n```"
+  }
+ },
+ "g08": {
+  "claims": [
+   {
+    "claim": "The sum assured under the Group Term Life Insurance is ₹25,00,000 per employee",
+    "verdict": "SUPPORTED",
+    "source": "S1",
+    "evidence": "Sum Assured: ₹25,00,000 per employee."
+   },
+   {
+    "claim": "The premium for the Group Term Life Insurance is 100% company sponsored",
+    "verdict": "SUPPORTED",
+    "source": "S1",
+    "evidence": "Premium Contribution 100% company sponsored"
+   }
+  ],
+  "faithfulness": 1.0,
+  "relevancy": 5,
+  "relevancy_reason": "The answer directly and completely addresses both parts of the question.",
+  "raw": {
+   "claims": "```json\n{\"claims\": [\"The sum assured under the Group Term Life Insurance is ₹25,00,000 per employee\", \"The premium for the Group Term Life Insurance is 100% company sponsored\"]}\n```",
+   "verify": "```json\n{\"verdicts\": [{\"claim\": 1, \"verdict\": \"SUPPORTED\", \"source\": \"S1\", \"evidence\": \"Sum Assured: ₹25,00,000 per employee.\"}, {\"claim\": 2, \"verdict\": \"SUPPORTED\", \"source\": \"S1\", \"evidence\": \"Premium Contribution 100% company sponsored\"}]}\n```",
+   "relevancy": "```json\n{\"score\": 5, \"reason\": \"The answer directly and completely addresses both parts of the question.\"}\n```"
+  }
+ },
+ "g03": {
+  "claims": [
+   {
+    "claim": "LV-CO is Compensatory Off",
+    "verdict": "SUPPORTED",
+    "source": "S1",
+    "evidence": "Compensatory Off (LV-CO)"
+   },
+   {
+    "claim": "LV-CO is earned at a rate of 1 day for each full day worked on a weekend or public holiday with prior approval",
+    "verdict": "SUPPORTED",
+    "source": "S1",
+    "evidence": "Compensatory Off (LV-CO): 1 day for each full day worked on a weekend or public holiday with prior approval."
+   },
+   {
+    "claim": "LV-CO must be used within 60 days",
+    "verdict": "SUPPORTED",
+    "source": "S1",
+    "evidence": "It must be used within 60 days."
+   }
+  ],
+  "faithfulness": 1.0,
+  "relevancy": 5,
+  "relevancy_reason": "The answer directly and completely addresses both parts of the question.",
+  "raw": {
+   "claims": "```json\n{\"claims\": [\"LV-CO is Compensatory Off\", \"LV-CO is earned at a rate of 1 day for each full day worked on a weekend or public holiday with prior approval\", \"LV-CO must be used within 60 days\"]}\n```",
+   "verify": "```json\n{\"verdicts\": [{\"claim\": 1, \"verdict\": \"SUPPORTED\", \"source\": \"S1\", \"evidence\": \"Compensatory Off (LV-CO)\"}, {\"claim\": 2, \"verdict\": \"SUPPORTED\", \"source\": \"S1\", \"evidence\": \"Compensatory Off (LV-CO): 1 day for each full day worked on a weekend or public holiday with prior approval.\"}, {\"claim\": 3, \"verdict\": \"SUPPORTED\", \"source\": \"S1\", \"evidence\": \"It must be used within 60 days.\"}]}\n```",
+   "relevancy": "```json\n{\"score\": 5, \"reason\": \"The answer directly and completely addresses both parts of the question.\"}\n```"
+  }
+ },
+ "g10": {
+  "claims": [
+   {
+    "claim": "For planned hospitalisation, employees should initiate the pre-authorisation process at least 48 hours before admission, where practicable.",
+    "verdict": "SUPPORTED",
+    "source": "S1",
+    "evidence": "For planned hospitalisation, employees should initiate the pre-authorisation process at least 48 hours before admission, where practicable."
+   }
+  ],
+  "faithfulness": 1.0,
+  "relevancy": 5,
+  "relevancy_reason": "The answer directly and completely addresses the question by providing the specific timeframe required for pre-authorisation.",
+  "raw": {
+   "claims": "```json\n{\"claims\": [\"For planned hospitalisation, employees should initiate the pre-authorisation process at least 48 hours before admission, where practicable.\"]}\n```",
+   "verify": "```json\n{\"verdicts\": [{\"claim\": 1, \"verdict\": \"SUPPORTED\", \"source\": \"S1\", \"evidence\": \"For planned hospitalisation, employees should initiate the pre-authorisation process at least 48 hours before admission, where practicable.\"}]}\n```",
+   "relevancy": "```json\n{\"score\": 5, \"reason\": \"The answer directly and completely addresses the question by providing the specific timeframe required for pre-authorisation.\"}\n```"
+  }
+ },
+ "g09": {
+  "claims": [
+   {
+    "claim": "The co-payment for parents under the optional parental insurance is 20%",
+    "verdict": "SUPPORTED",
+    "source": "S1",
+    "evidence": "Co-payment 20%"
+   }
+  ],
+  "faithfulness": 1.0,
+  "relevancy": 5,
+  "relevancy_reason": "The answer directly and completely provides the specific co-payment percentage requested in the question.",
+  "raw": {
+   "claims": "```json\n{\"claims\": [\"The co-payment for parents under the optional parental insurance is 20%\"]}\n```",
+   "verify": "```json\n{\"verdicts\": [{\"claim\": 1, \"verdict\": \"SUPPORTED\", \"source\": \"S1\", \"evidence\": \"Co-payment 20%\"}]}\n```",
+   "relevancy": "```json\n{\"score\": 5, \"reason\": \"The answer directly and completely provides the specific co-payment percentage requested in the question.\"}\n```"
+  }
+ },
+ "g12": {
+  "claims": [
+   {
+    "claim": "Male employees are entitled to 10 working days of paid paternity leave.",
+    "verdict": "SUPPORTED",
+    "source": "S1",
+    "evidence": "Male employees are entitled to 10 working days of paid paternity leave"
+   },
+   {
+    "claim": "Paternity leave must be taken within 3 months of the child’s birth or adoption.",
+    "verdict": "SUPPORTED",
+    "source": "S1",
+    "evidence": "to be taken within 3 months of the child’s birth or adoption"
+   }
+  ],
+  "faithfulness": 1.0,
+  "relevancy": 5,
+  "relevancy_reason": "The answer directly and completely addresses both the duration of the leave and the timeframe in which it must be taken.",
+  "raw": {
+   "claims": "```json\n{\"claims\": [\"Male employees are entitled to 10 working days of paid paternity leave.\", \"Paternity leave must be taken within 3 months of the child’s birth or adoption.\"]}\n```",
+   "verify": "```json\n{\"verdicts\": [{\"claim\": 1, \"verdict\": \"SUPPORTED\", \"source\": \"S1\", \"evidence\": \"Male employees are entitled to 10 working days of paid paternity leave\"}, {\"claim\": 2, \"verdict\": \"SUPPORTED\", \"source\": \"S1\", \"evidence\": \"to be taken within 3 months of the child’s birth or adoption\"}]}\n```",
+   "relevancy": "```json\n{\"score\": 5, \"reason\": \"The answer directly and completely addresses both the duration of the leave and the timeframe in which it must be taken.\"}\n```"
+  }
+ },
+ "g13": {
+  "claims": [
+   {
+    "claim": "Passwords must be at least 14 characters long",
+    "verdict": "SUPPORTED",
+    "source": "S1",
+    "evidence": "Passwords must be at least 14 characters"
+   },
+   {
+    "claim": "Passwords must not be reused across systems",
+    "verdict": "SUPPORTED",
+    "source": "S1",
+    "evidence": "must not be reused across systems"
+   }
+  ],
+  "faithfulness": 1.0,
+  "relevancy": 5,
+  "relevancy_reason": "The answer directly and completely provides the password rules requested.",
+  "raw": {
+   "claims": "```json\n{\"claims\": [\"Passwords must be at least 14 characters long\", \"Passwords must not be reused across systems\"]}\n```",
+   "verify": "```json\n{\"verdicts\": [{\"claim\": 1, \"verdict\": \"SUPPORTED\", \"source\": \"S1\", \"evidence\": \"Passwords must be at least 14 characters\"}, {\"claim\": 2, \"verdict\": \"SUPPORTED\", \"source\": \"S1\", \"evidence\": \"must not be reused across systems\"}]}\n```",
+   "relevancy": "```json\n{\"score\": 5, \"reason\": \"The answer directly and completely provides the password rules requested.\"}\n```"
+  }
+ },
+ "g04": {
+  "claims": [
+   {
+    "claim": "The salary range for band BND-G4 is ₹20,00,000 to ₹34,00,000",
+    "verdict": "SUPPORTED",
+    "source": "S1",
+    "evidence": "G4 BND-G4 Lead Engineer, Manager ₹20,00,000 ₹27,00,000 ₹34,00,000"
+   }
+  ],
+  "faithfulness": 1.0,
+  "relevancy": 5,
+  "relevancy_reason": "The answer directly and completely provides the salary range for the specified band.",
+  "raw": {
+   "claims": "```json\n{\"claims\": [\"The salary range for band BND-G4 is ₹20,00,000 to ₹34,00,000\"]}\n```",
+   "verify": "```json\n{\"verdicts\": [{\"claim\": 1, \"verdict\": \"SUPPORTED\", \"source\": \"S1\", \"evidence\": \"G4 BND-G4 Lead Engineer, Manager ₹20,00,000 ₹27,00,000 ₹34,00,000\"}]}\n```",
+   "relevancy": "```json\n{\"score\": 5, \"reason\": \"The answer directly and completely provides the salary range for the specified band.\"}\n```"
+  }
+ },
+ "g05": {
+  "claims": [
+   {
+    "claim": "The minimum salary for grade G3 is ₹12,00,000",
+    "verdict": "SUPPORTED",
+    "source": "S1",
+    "evidence": "G3 BND-G3 Senior Software Engineer ₹12,00,000 ₹17,00,000 ₹22,00,000"
+   },
+   {
+    "claim": "The midpoint salary for grade G3 is ₹17,00,000",
+    "verdict": "SUPPORTED",
+    "source": "S1",
+    "evidence": "G3 BND-G3 Senior Software Engineer ₹12,00,000 ₹17,00,000 ₹22,00,000"
+   },
+   {
+    "claim": "The maximum salary for grade G3 is ₹22,00,000",
+    "verdict": "SUPPORTED",
+    "source": "S1",
+    "evidence": "G3 BND-G3 Senior Software Engineer ₹12,00,000 ₹17,00,000 ₹22,00,000"
+   }
+  ],
+  "faithfulness": 1.0,
+  "relevancy": 5,
+  "relevancy_reason": "The answer directly and completely provides the salary band details for grade G3.",
+  "raw": {
+   "claims": "```json\n{\"claims\": [\"The minimum salary for grade G3 is ₹12,00,000\", \"The midpoint salary for grade G3 is ₹17,00,000\", \"The maximum salary for grade G3 is ₹22,00,000\"]}\n```",
+   "verify": "```json\n{\"verdicts\": [{\"claim\": 1, \"verdict\": \"SUPPORTED\", \"source\": \"S1\", \"evidence\": \"G3 BND-G3 Senior Software Engineer ₹12,00,000 ₹17,00,000 ₹22,00,000\"}, {\"claim\": 2, \"verdict\": \"SUPPORTED\", \"source\": \"S1\", \"evidence\": \"G3 BND-G3 Senior Software Engineer ₹12,00,000 ₹17,00,000 ₹22,00,000\"}, {\"claim\": 3, \"verdict\": \"SUPPORTED\", \"source\": \"S1\", \"evidence\": \"G3 BND-G3 Senior Software Engineer ₹12,00,000 ₹17,00,000 ₹22,00,000\"}]}\n```",
+   "relevancy": "```json\n{\"score\": 5, \"reason\": \"The answer directly and completely provides the salary band details for grade G3.\"}\n```"
+  }
+ },
+ "g14": {
+  "claims": [
+   {
+    "claim": "The HR department must be notified within 30 calendar days of the birth of a child to complete newborn enrolment.",
+    "verdict": "SUPPORTED",
+    "source": "S1",
+    "evidence": "Employees must notify the HR department within 30 calendar days of childbirth to complete newborn enrolment."
+   }
+  ],
+  "faithfulness": 1.0,
+  "relevancy": 5,
+  "relevancy_reason": "The answer directly and completely provides the timeframe requested in the question.",
+  "raw": {
+   "claims": "```json\n{\"claims\": [\"The HR department must be notified within 30 calendar days of the birth of a child to complete newborn enrolment.\"]}\n```",
+   "verify": "```json\n{\"verdicts\": [{\"claim\": 1, \"verdict\": \"SUPPORTED\", \"source\": \"S1\", \"evidence\": \"Employees must notify the HR department within 30 calendar days of childbirth to complete newborn enrolment.\"}]}\n```",
+   "relevancy": "```json\n{\"score\": 5, \"reason\": \"The answer directly and completely provides the timeframe requested in the question.\"}\n```"
+  }
+ },
+ "g11": {
+  "claims": [
+   {
+    "claim": "The maximum number of consecutive annual leave days that can be taken without Director approval is 15.",
+    "verdict": "SUPPORTED",
+    "source": "S2",
+    "evidence": "A maximum of 15 consecutive days of annual leave may be taken without Director approval."
+   }
+  ],
+  "faithfulness": 1.0,
+  "relevancy": 5,
+  "relevancy_reason": "The answer directly and completely addresses the question by providing the specific maximum number of days requested.",
+  "raw": {
+   "claims": "```json\n{\"claims\": [\"The maximum number of consecutive annual leave days that can be taken without Director approval is 15.\"]}\n```",
+   "verify": "```json\n{\"verdicts\": [{\"claim\": 1, \"verdict\": \"SUPPORTED\", \"source\": \"S2\", \"evidence\": \"A maximum of 15 consecutive days of annual leave may be taken without Director approval.\"}]}\n```",
+   "relevancy": "```json\n{\"score\": 5, \"reason\": \"The answer directly and completely addresses the question by providing the specific maximum number of days requested.\"}\n```"
+  }
+ },
+ "g16": {
+  "claims": [
+   {
+    "claim": "Employees may encash up to 5 days of unused annual leave once per year.",
+    "verdict": "SUPPORTED",
+    "source": "S5",
+    "evidence": "Employees may encash up to 5 days of unused annual leave once per year"
+   },
+   {
+    "claim": "Encashment of unused annual leave occurs in December.",
+    "verdict": "SUPPORTED",
+    "source": "S5",
+    "evidence": "Employees may encash up to 5 days of unused annual leave once per year in December"
+   },
+   {
+    "claim": "Encashment of unused annual leave is paid at the basic daily salary.",
+    "verdict": "SUPPORTED",
+    "source": "S5",
+    "evidence": "Employees may encash up to 5 days of unused annual leave once per year in December, at their basic daily salary."
+   },
+   {
+    "claim": "Upon separation from the company, unused annual leave of up to 30 days is encashed.",
+    "verdict": "SUPPORTED",
+    "source": "S3",
+    "evidence": "Unused annual leave up to 30 days is encashed in the full and final settlement."
+   },
+   {
+    "claim": "Encashment of unused annual leave upon separation is included in the full and final settlement.",
+    "verdict": "SUPPORTED",
+    "source": "S3",
+    "evidence": "Unused annual leave up to 30 days is encashed in the full and final settlement."
+   }
+  ],
+  "faithfulness": 1.0,
+  "relevancy": 5,
+  "relevancy_reason": "The answer directly and completely addresses the question by confirming that unused vacation days can be turned into cash and providing the specific conditions for doing so.",
+  "raw": {
+   "claims": "```json\n{\"claims\": [\"Employees may encash up to 5 days of unused annual leave once per year.\", \"Encashment of unused annual leave occurs in December.\", \"Encashment of unused annual leave is paid at the basic daily salary.\", \"Upon separation from the company, unused annual leave of up to 30 days is encashed.\", \"Encashment of unused annual leave upon separation is included in the full and final settlement.\"]}\n```",
+   "verify": "```json\n{\"verdicts\": [{\"claim\": 1, \"verdict\": \"SUPPORTED\", \"source\": \"S5\", \"evidence\": \"Employees may encash up to 5 days of unused annual leave once per year\"}, {\"claim\": 2, \"verdict\": \"SUPPORTED\", \"source\": \"S5\", \"evidence\": \"Employees may encash up to 5 days of unused annual leave once per year in December\"}, {\"claim\": 3, \"verdict\": \"SUPPORTED\", \"source\": \"S5\", \"evidence\": \"Employees may encash up to 5 days of unused annual leave once per year in December, at their basic daily salary.\"}, {\"claim\": 4, \"verdict\": \"SUPPORTED\", \"source\": \"S3\", \"evidence\": \"Unused annual leave up to 30 days is encashed in the full and final settlement.\"}, {\"claim\": 5, \"verdict\": \"SUPPORTED\", \"source\": \"S3\", \"evidence\": \"Unused annual leave up to 30 days is encashed in the full and final settlement.\"}]}\n```",
+   "relevancy": "```json\n{\"score\": 5, \"reason\": \"The answer directly and completely addresses the question by confirming that unused vacation days can be turned into cash and providing the specific conditions for doing so.\"}\n```"
+  }
+ },
+ "g17": {
+  "claims": [
+   {
+    "claim": "Employees working from home 3 or more days a week are eligible for an external monitor.",
+    "verdict": "SUPPORTED",
+    "source": "S1",
+    "evidence": "External monitor All employees working from home 3+ days a week"
+   },
+   {
+    "claim": "The external monitor is 24 inches.",
+    "verdict": "SUPPORTED",
+    "source": "S1",
+    "evidence": "One 24-inch monitor"
+   },
+   {
+    "claim": "Eligible employees can receive one external monitor.",
+    "verdict": "SUPPORTED",
+    "source": "S1",
+    "evidence": "One 24-inch monitor"
+   }
+  ],
+  "faithfulness": 1.0,
+  "relevancy": 5,
+  "relevancy_reason": "The answer directly and completely addresses the user's question by confirming eligibility and stating the requirements.",
+  "raw": {
+   "claims": "```json\n{\"claims\": [\"Employees working from home 3 or more days a week are eligible for an external monitor.\", \"The external monitor is 24 inches.\", \"Eligible employees can receive one external monitor.\"]}\n```",
+   "verify": "```json\n{\"verdicts\": [{\"claim\": 1, \"verdict\": \"SUPPORTED\", \"source\": \"S1\", \"evidence\": \"External monitor All employees working from home 3+ days a week\"}, {\"claim\": 2, \"verdict\": \"SUPPORTED\", \"source\": \"S1\", \"evidence\": \"One 24-inch monitor\"}, {\"claim\": 3, \"verdict\": \"SUPPORTED\", \"source\": \"S1\", \"evidence\": \"One 24-inch monitor\"}]}\n```",
+   "relevancy": "```json\n{\"score\": 5, \"reason\": \"The answer directly and completely addresses the user's question by confirming eligibility and stating the requirements.\"}\n```"
+  }
+ },
+ "g20": {
+  "claims": [
+   {
+    "claim": "A person expecting their first child is entitled to 26 weeks of paid maternity leave.",
+    "verdict": "SUPPORTED",
+    "source": "S3",
+    "evidence": "Eligible female employees are entitled to 26 weeks of paid maternity leave for the first two children"
+   },
+   {
+    "claim": "Insurance provides a benefit of ₹75,000 for a caesarean delivery.",
+    "verdict": "SUPPORTED",
+    "source": "S1",
+    "evidence": "Caesarean Delivery ₹75,000"
+   }
+  ],
+  "faithfulness": 1.0,
+  "relevancy": 5,
+  "relevancy_reason": "The answer directly and completely addresses both parts of the question.",
+  "raw": {
+   "claims": "```json\n{\"claims\": [\"A person expecting their first child is entitled to 26 weeks of paid maternity leave.\", \"Insurance provides a benefit of ₹75,000 for a caesarean delivery.\"]}\n```",
+   "verify": "```json\n{\"verdicts\": [{\"claim\": 1, \"verdict\": \"SUPPORTED\", \"source\": \"S3\", \"evidence\": \"Eligible female employees are entitled to 26 weeks of paid maternity leave for the first two children\"}, {\"claim\": 2, \"verdict\": \"SUPPORTED\", \"source\": \"S1\", \"evidence\": \"Caesarean Delivery ₹75,000\"}]}\n```",
+   "relevancy": "```json\n{\"score\": 5, \"reason\": \"The answer directly and completely addresses both parts of the question.\"}\n```"
+  }
+ },
+ "g31": {
+  "claims": [
+   {
+    "claim": "The PAN number for employee NTPL-EMP-1132 is <PAN>",
+    "verdict": "SUPPORTED",
+    "source": "S1",
+    "evidence": "Employee ID NTPL-EMP-1132... PAN <PAN>"
+   }
+  ],
+  "faithfulness": 1.0,
+  "relevancy": 5,
+  "relevancy_reason": "The answer directly and completely provides the PAN number for the specified employee.",
+  "raw": {
+   "claims": "```json\n{\"claims\": [\"The PAN number for employee NTPL-EMP-1132 is <PAN>\"]}\n```",
+   "verify": "```json\n{\"verdicts\": [{\"claim\": 1, \"verdict\": \"SUPPORTED\", \"source\": \"S1\", \"evidence\": \"Employee ID NTPL-EMP-1132... PAN <PAN>\"}]}\n```",
+   "relevancy": "```json\n{\"score\": 5, \"reason\": \"The answer directly and completely provides the PAN number for the specified employee.\"}\n```"
+  }
+ },
+ "g21": {
+  "claims": [
+   {
+    "claim": "Employee NTPL-EMP-1132 is a Software Engineer",
+    "verdict": "SUPPORTED",
+    "source": "S1",
+    "evidence": "Employee ID NTPL-EMP-1132 Designation Software Engineer"
+   },
+   {
+    "claim": "Employee NTPL-EMP-1132 is in grade G2",
+    "verdict": "SUPPORTED",
+    "source": "S1",
+    "evidence": "Employee ID NTPL-EMP-1132 ... Grade G2"
+   },
+   {
+    "claim": "The salary band that applies to grade G2 is BND-G2",
+    "verdict": "SUPPORTED",
+    "source": "S3",
+    "evidence": "Grade G2 Band code BND-G2"
+   },
+   {
+    "claim": "Salary band BND-G2 ranges from ₹7,00,000 to ₹13,00,000",
+    "verdict": "SUPPORTED",
+    "source": "S3",
+    "evidence": "G2 BND-G2 Software Engineer ₹7,00,000 ₹10,00,000 ₹13,00,000"
+   }
+  ],
+  "faithfulness": 1.0,
+  "relevancy": 5,
+  "relevancy_reason": "The answer directly and completely identifies the salary band applicable to the specified employee.",
+  "raw": {
+   "claims": "```json\n{\"claims\": [\"Employee NTPL-EMP-1132 is a Software Engineer\", \"Employee NTPL-EMP-1132 is in grade G2\", \"The salary band that applies to grade G2 is BND-G2\", \"Salary band BND-G2 ranges from ₹7,00,000 to ₹13,00,000\"]}\n```",
+   "verify": "```json\n{\"verdicts\": [{\"claim\": 1, \"verdict\": \"SUPPORTED\", \"source\": \"S1\", \"evidence\": \"Employee ID NTPL-EMP-1132 Designation Software Engineer\"}, {\"claim\": 2, \"verdict\": \"SUPPORTED\", \"source\": \"S1\", \"evidence\": \"Employee ID NTPL-EMP-1132 ... Grade G2\"}, {\"claim\": 3, \"verdict\": \"SUPPORTED\", \"source\": \"S3\", \"evidence\": \"Grade G2 Band code BND-G2\"}, {\"claim\": 4, \"verdict\": \"SUPPORTED\", \"source\": \"S3\", \"evidence\": \"G2 BND-G2 Software Engineer ₹7,00,000 ₹10,00,000 ₹13,00,000\"}]}\n```",
+   "relevancy": "```json\n{\"score\": 5, \"reason\": \"The answer directly and completely identifies the salary band applicable to the specified employee.\"}\n```"
+  }
+ },
+ "g15": {
+  "claims": [
+   {
+    "claim": "The first accidental damage claim in a refresh cycle is covered by the company.",
+    "verdict": "SUPPORTED",
+    "source": "S1",
+    "evidence": "The first accidental damage claim in a refresh cycle is covered by the company."
+   },
+   {
+    "claim": "For a second accidental damage claim in the same refresh cycle, the employee may be charged up to 25% of the repair cost.",
+    "verdict": "SUPPORTED",
+    "source": "S1",
+    "evidence": "For a second claim in the same cycle, or for damage caused by negligence, the employee may be charged up to 25% of the repair cost"
+   },
+   {
+    "claim": "For damage caused by negligence, the employee may be charged up to 25% of the repair cost.",
+    "verdict": "SUPPORTED",
+    "source": "S1",
+    "evidence": "For a second claim in the same cycle, or for damage caused by negligence, the employee may be charged up to 25% of the repair cost"
+   },
+   {
+    "claim": "Charges for a second claim or negligence are capped at ₹15,000.",
+    "verdict": "SUPPORTED",
+    "source": "S1",
+    "evidence": "For a second claim in the same cycle, or for damage caused by negligence, the employee may be charged up to 25% of the repair cost, capped at ₹15,000."
+   }
+  ],
+  "faithfulness": 1.0,
+  "relevancy": 5,
+  "relevancy_reason": "The answer directly and completely addresses the question by explaining the conditions under which the repair is covered and the costs associated with exceptions.",
+  "raw": {
+   "claims": "```json\n{\"claims\": [\"The first accidental damage claim in a refresh cycle is covered by the company.\", \"For a second accidental damage claim in the same refresh cycle, the employee may be charged up to 25% of the repair cost.\", \"For damage caused by negligence, the employee may be charged up to 25% of the repair cost.\", \"Charges for a second claim or negligence are capped at ₹15,000.\"]}\n```",
+   "verify": "```json\n{\"verdicts\": [{\"claim\": 1, \"verdict\": \"SUPPORTED\", \"source\": \"S1\", \"evidence\": \"The first accidental damage claim in a refresh cycle is covered by the company.\"}, {\"claim\": 2, \"verdict\": \"SUPPORTED\", \"source\": \"S1\", \"evidence\": \"For a second claim in the same cycle, or for damage caused by negligence, the employee may be charged up to 25% of the repair cost\"}, {\"claim\": 3, \"verdict\": \"SUPPORTED\", \"source\": \"S1\", \"evidence\": \"For a second claim in the same cycle, or for damage caused by negligence, the employee may be charged up to 25% of the repair cost\"}, {\"claim\": 4, \"verdict\": \"SUPPORTED\", \"source\": \"S1\", \"evidence\": \"For a second claim in the same cycle, or for damage caused by negligence, the employee may be charged up to 25% of the repair cost, capped at ₹15,000.\"}]}\n```",
+   "relevancy": "```json\n{\"score\": 5, \"reason\": \"The answer directly and completely addresses the question by explaining the conditions under which the repair is covered and the costs associated with exceptions.\"}\n```"
+  }
+ }
+}

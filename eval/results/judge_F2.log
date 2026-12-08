@@ -1,0 +1,500 @@
+##### gemini-3.5-flash-lite__thinking-low__prompt-719a0a27
+===== F2 restart 2026-12-08T09:06:51Z, concurrency 4 =====
+Traceback (most recent call last):
+  File "<frozen runpy>", line 189, in _run_module_as_main
+  File "<frozen runpy>", line 159, in _get_module_details
+  File "<frozen importlib._bootstrap_external>", line 1133, in get_code
+  File "<frozen importlib._bootstrap_external>", line 1063, in source_to_code
+  File "<frozen importlib._bootstrap>", line 488, in _call_with_frames_removed
+  File "C:\Users\bklm8\workspace\RAG_Projects\policy-rag\eval\run.py", line 717
+    out.write_text("
+                   ^
+SyntaxError: unterminated string literal (detected at line 717)
+run gemini-3.5-flash-lite__thinking-low__prompt-719a0a27 exited with 1
+Traceback (most recent call last):
+  File "<frozen runpy>", line 189, in _run_module_as_main
+  File "<frozen runpy>", line 159, in _get_module_details
+  File "<frozen importlib._bootstrap_external>", line 1133, in get_code
+  File "<frozen importlib._bootstrap_external>", line 1063, in source_to_code
+  File "<frozen importlib._bootstrap>", line 488, in _call_with_frames_removed
+  File "C:\Users\bklm8\workspace\RAG_Projects\policy-rag\eval\run.py", line 717
+    out.write_text("
+                   ^
+SyntaxError: unterminated string literal (detected at line 717)
+run gemini-3.5-flash-lite__thinking-default__prompt-fead257b exited with 1
+Traceback (most recent call last):
+  File "<frozen runpy>", line 189, in _run_module_as_main
+  File "<frozen runpy>", line 159, in _get_module_details
+  File "<frozen importlib._bootstrap_external>", line 1133, in get_code
+  File "<frozen importlib._bootstrap_external>", line 1063, in source_to_code
+  File "<frozen importlib._bootstrap>", line 488, in _call_with_frames_removed
+  File "C:\Users\bklm8\workspace\RAG_Projects\policy-rag\eval\run.py", line 717
+    out.write_text("
+                   ^
+SyntaxError: unterminated string literal (detected at line 717)
+run gemini-3.1-flash-lite__thinking-default__prompt-fead257b exited with 1
+===== F2 done 2026-12-08T09:06:51Z =====
+===== F2 restart 2026-12-08T09:09:16Z, concurrency 4 (previous attempt: SyntaxError at import, no requests) =====
+judging 21 answer(s) from gemini-3.5-flash-lite__thinking-low__prompt-719a0a27 with gemma-4-31b-it; skipped (not-found or error): g18, g19, g22, g23, g24, g25, g26, g27, g28, g29, g30
+query embeddings: 21 cached, 0 to embed (0 request to gemini-embedding-2)
+[gemini-3.5-flash-lite__thinking-low__prompt-719a0a27] 1/21 done, failures 0 | g01: faithfulness 1.00, relevancy 5
+[gemini-3.5-flash-lite__thinking-low__prompt-719a0a27] 2/21 done, failures 0 | g02: faithfulness 1.00, relevancy 5
+[gemini-3.5-flash-lite__thinking-low__prompt-719a0a27] 3/21 done, failures 0 | g03: faithfulness 1.00, relevancy 5
+[gemini-3.5-flash-lite__thinking-low__prompt-719a0a27] 4/21 done, failures 0 | g04: faithfulness 1.00, relevancy 5
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 503 Service Unavailable"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+[gemini-3.5-flash-lite__thinking-low__prompt-719a0a27] 5/21 done, failures 0 | g05: faithfulness 1.00, relevancy 5
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 503 Service Unavailable"
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 503 Service Unavailable"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+[gemini-3.5-flash-lite__thinking-low__prompt-719a0a27] 6/21 done, failures 0 | g06: faithfulness 1.00, relevancy 5
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 503 Service Unavailable"
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+[gemini-3.5-flash-lite__thinking-low__prompt-719a0a27] 7/21 done, failures 0 | g07: faithfulness 1.00, relevancy 5
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 503 Service Unavailable"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 503 Service Unavailable"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 504 Gateway Timeout"
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+[gemini-3.5-flash-lite__thinking-low__prompt-719a0a27] 8/21 done, failures 0 | g09: faithfulness 1.00, relevancy 5
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+[gemini-3.5-flash-lite__thinking-low__prompt-719a0a27] 9/21 done, failures 0 | g11: faithfulness 1.00, relevancy 5
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+[gemini-3.5-flash-lite__thinking-low__prompt-719a0a27] 10/21 done, failures 0 | g13: faithfulness 1.00, relevancy 5
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+[gemini-3.5-flash-lite__thinking-low__prompt-719a0a27] 11/21 done, failures 0 | g10: faithfulness 1.00, relevancy 5
+[gemini-3.5-flash-lite__thinking-low__prompt-719a0a27] 12/21 done, failures 0 | g15: faithfulness 1.00, relevancy 5
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+[gemini-3.5-flash-lite__thinking-low__prompt-719a0a27] 13/21 done, failures 0 | g12: faithfulness 1.00, relevancy 5
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+[gemini-3.5-flash-lite__thinking-low__prompt-719a0a27] 14/21 done, failures 0 | g14: faithfulness 1.00, relevancy 5
+[gemini-3.5-flash-lite__thinking-low__prompt-719a0a27] 15/21 done, failures 0 | g20: faithfulness 1.00, relevancy 5
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 503 Service Unavailable"
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 503 Service Unavailable"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+[gemini-3.5-flash-lite__thinking-low__prompt-719a0a27] 16/21 done, failures 0 | g16: faithfulness 1.00, relevancy 5
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+[gemini-3.5-flash-lite__thinking-low__prompt-719a0a27] 17/21 done, failures 0 | g31: faithfulness -, relevancy 3
+[gemini-3.5-flash-lite__thinking-low__prompt-719a0a27] 18/21 done, failures 0 | g32: faithfulness 1.00, relevancy 5
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+[gemini-3.5-flash-lite__thinking-low__prompt-719a0a27] 19/21 done, failures 0 | g08: faithfulness 1.00, relevancy 5
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 503 Service Unavailable"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 503 Service Unavailable"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+[gemini-3.5-flash-lite__thinking-low__prompt-719a0a27] 20/21 done, failures 0 | g21: faithfulness 1.00, relevancy 5
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+[gemini-3.5-flash-lite__thinking-low__prompt-719a0a27] 21/21 done, failures 0 | g17: faithfulness 1.00, relevancy 5
+[gemini-3.5-flash-lite__thinking-low__prompt-719a0a27] finished: 21/21 judged, failed –; judge requests sent 50 (cached ones are free); saved eval\results\judgments\gemini-3.5-flash-lite__thinking-low__prompt-719a0a27.json
+judging 21 answer(s) from gemini-3.5-flash-lite__thinking-default__prompt-fead257b with gemma-4-31b-it; skipped (not-found or error): g18, g19, g22, g23, g24, g25, g26, g27, g28, g29, g30
+query embeddings: 21 cached, 0 to embed (0 request to gemini-embedding-2)
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 503 Service Unavailable"
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+[gemini-3.5-flash-lite__thinking-default__prompt-fead257b] 1/21 done, failures 0 | g02: faithfulness 1.00, relevancy 5
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 503 Service Unavailable"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 503 Service Unavailable"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 503 Service Unavailable"
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+[gemini-3.5-flash-lite__thinking-default__prompt-fead257b] 2/21 done, failures 0 | g03: faithfulness 1.00, relevancy 5
+[gemini-3.5-flash-lite__thinking-default__prompt-fead257b] 3/21 done, failures 0 | g06: faithfulness 1.00, relevancy 5
+[gemini-3.5-flash-lite__thinking-default__prompt-fead257b] 4/21 done, failures 0 | g07: faithfulness 1.00, relevancy 5
+[gemini-3.5-flash-lite__thinking-default__prompt-fead257b] 5/21 done, failures 0 | g08: faithfulness 1.00, relevancy 5
+[gemini-3.5-flash-lite__thinking-default__prompt-fead257b] 6/21 done, failures 0 | g09: faithfulness 1.00, relevancy 5
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 503 Service Unavailable"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 503 Service Unavailable"
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 503 Service Unavailable"
+[gemini-3.5-flash-lite__thinking-default__prompt-fead257b] 7/21 done, failures 1 | g05: FAILED 503 (not cached)
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 503 Service Unavailable"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+[gemini-3.5-flash-lite__thinking-default__prompt-fead257b] 8/21 done, failures 1 | g01: faithfulness 1.00, relevancy 5
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 503 Service Unavailable"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 503 Service Unavailable"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+[gemini-3.5-flash-lite__thinking-default__prompt-fead257b] 9/21 done, failures 1 | g10: faithfulness 1.00, relevancy 5
+[gemini-3.5-flash-lite__thinking-default__prompt-fead257b] 10/21 done, failures 1 | g13: faithfulness 1.00, relevancy 5
+[gemini-3.5-flash-lite__thinking-default__prompt-fead257b] 11/21 done, failures 1 | g14: faithfulness 1.00, relevancy 5
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 503 Service Unavailable"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 503 Service Unavailable"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+[gemini-3.5-flash-lite__thinking-default__prompt-fead257b] 12/21 done, failures 1 | g12: faithfulness 1.00, relevancy 5
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 504 Gateway Timeout"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+[gemini-3.5-flash-lite__thinking-default__prompt-fead257b] 13/21 done, failures 1 | g04: faithfulness 1.00, relevancy 5
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+[gemini-3.5-flash-lite__thinking-default__prompt-fead257b] 14/21 done, failures 1 | g15: faithfulness 1.00, relevancy 5
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 503 Service Unavailable"
+[gemini-3.5-flash-lite__thinking-default__prompt-fead257b] 15/21 done, failures 2 | g11: FAILED 503 (not cached)
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 503 Service Unavailable"
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 503 Service Unavailable"
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 503 Service Unavailable"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 503 Service Unavailable"
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+[gemini-3.5-flash-lite__thinking-default__prompt-fead257b] 16/21 done, failures 2 | g17: faithfulness 1.00, relevancy 5
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 503 Service Unavailable"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 503 Service Unavailable"
+[gemini-3.5-flash-lite__thinking-default__prompt-fead257b] 17/21 done, failures 3 | g16: FAILED 503 (not cached)
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 503 Service Unavailable"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 503 Service Unavailable"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 503 Service Unavailable"
+[gemini-3.5-flash-lite__thinking-default__prompt-fead257b] 18/21 done, failures 4 | g31: FAILED 503 (not cached)
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+[gemini-3.5-flash-lite__thinking-default__prompt-fead257b] 19/21 done, failures 4 | g21: faithfulness 1.00, relevancy 5
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+[gemini-3.5-flash-lite__thinking-default__prompt-fead257b] 20/21 done, failures 4 | g20: faithfulness 1.00, relevancy 5
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 504 Gateway Timeout"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 504 Gateway Timeout"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+[gemini-3.5-flash-lite__thinking-default__prompt-fead257b] 21/21 done, failures 4 | g32: faithfulness 1.00, relevancy 5
+[gemini-3.5-flash-lite__thinking-default__prompt-fead257b] finished: 17/21 judged, failed ['g05', 'g11', 'g16', 'g31']; judge requests sent 57 (cached ones are free); saved eval\results\judgments\gemini-3.5-flash-lite__thinking-default__prompt-fead257b.json
+judging 21 answer(s) from gemini-3.1-flash-lite__thinking-default__prompt-fead257b with gemma-4-31b-it; skipped (not-found or error): g18, g19, g22, g23, g24, g25, g26, g27, g28, g29, g30
+query embeddings: 21 cached, 0 to embed (0 request to gemini-embedding-2)
+[gemini-3.1-flash-lite__thinking-default__prompt-fead257b] 1/21 done, failures 0 | g01: faithfulness 1.00, relevancy 5
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 503 Service Unavailable"
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 503 Service Unavailable"
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+[gemini-3.1-flash-lite__thinking-default__prompt-fead257b] 2/21 done, failures 0 | g02: faithfulness 1.00, relevancy 5
+[gemini-3.1-flash-lite__thinking-default__prompt-fead257b] 3/21 done, failures 0 | g06: faithfulness 1.00, relevancy 5
+[gemini-3.1-flash-lite__thinking-default__prompt-fead257b] 4/21 done, failures 0 | g07: faithfulness 1.00, relevancy 5
+[gemini-3.1-flash-lite__thinking-default__prompt-fead257b] 5/21 done, failures 0 | g08: faithfulness 1.00, relevancy 5
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 503 Service Unavailable"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 503 Service Unavailable"
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 503 Service Unavailable"
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+[gemini-3.1-flash-lite__thinking-default__prompt-fead257b] 6/21 done, failures 0 | g03: faithfulness 1.00, relevancy 5
+[gemini-3.1-flash-lite__thinking-default__prompt-fead257b] 7/21 done, failures 0 | g10: faithfulness 1.00, relevancy 5
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+[gemini-3.1-flash-lite__thinking-default__prompt-fead257b] 8/21 done, failures 0 | g09: faithfulness 1.00, relevancy 5
+[gemini-3.1-flash-lite__thinking-default__prompt-fead257b] 9/21 done, failures 0 | g12: faithfulness 1.00, relevancy 5
+[gemini-3.1-flash-lite__thinking-default__prompt-fead257b] 10/21 done, failures 0 | g13: faithfulness 1.00, relevancy 5
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 503 Service Unavailable"
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+[gemini-3.1-flash-lite__thinking-default__prompt-fead257b] 11/21 done, failures 0 | g04: faithfulness 1.00, relevancy 5
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 503 Service Unavailable"
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+[gemini-3.1-flash-lite__thinking-default__prompt-fead257b] 12/21 done, failures 0 | g05: faithfulness 1.00, relevancy 5
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 503 Service Unavailable"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 503 Service Unavailable"
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 503 Service Unavailable"
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 503 Service Unavailable"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 503 Service Unavailable"
+[gemini-3.1-flash-lite__thinking-default__prompt-fead257b] 13/21 done, failures 1 | g15: FAILED 503 (not cached)
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+[gemini-3.1-flash-lite__thinking-default__prompt-fead257b] 14/21 done, failures 1 | g14: faithfulness 1.00, relevancy 5
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+[gemini-3.1-flash-lite__thinking-default__prompt-fead257b] 15/21 done, failures 1 | g11: faithfulness 1.00, relevancy 5
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 503 Service Unavailable"
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+[gemini-3.1-flash-lite__thinking-default__prompt-fead257b] 16/21 done, failures 1 | g16: faithfulness 1.00, relevancy 5
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 503 Service Unavailable"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+[gemini-3.1-flash-lite__thinking-default__prompt-fead257b] 17/21 done, failures 1 | g17: faithfulness 1.00, relevancy 5
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 503 Service Unavailable"
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+[gemini-3.1-flash-lite__thinking-default__prompt-fead257b] 18/21 done, failures 1 | g20: faithfulness 1.00, relevancy 5
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 503 Service Unavailable"
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+[gemini-3.1-flash-lite__thinking-default__prompt-fead257b] 19/21 done, failures 1 | g31: faithfulness 1.00, relevancy 5
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+[gemini-3.1-flash-lite__thinking-default__prompt-fead257b] 20/21 done, failures 1 | g21: faithfulness 1.00, relevancy 5
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 503 Service Unavailable"
+[gemini-3.1-flash-lite__thinking-default__prompt-fead257b] 21/21 done, failures 2 | g32: FAILED 503 (not cached)
+[gemini-3.1-flash-lite__thinking-default__prompt-fead257b] finished: 19/21 judged, failed ['g15', 'g32']; judge requests sent 52 (cached ones are free); saved eval\results\judgments\gemini-3.1-flash-lite__thinking-default__prompt-fead257b.json
+===== F2 done 2026-12-08T09:52:48Z =====
+===== F2 retry of 503 failures 2026-12-08T09:52:58Z =====
+judging 4 answer(s) from gemini-3.5-flash-lite__thinking-default__prompt-fead257b with gemma-4-31b-it
+query embeddings: 4 cached, 0 to embed (0 request to gemini-embedding-2)
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 503 Service Unavailable"
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 503 Service Unavailable"
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 503 Service Unavailable"
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 503 Service Unavailable"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 503 Service Unavailable"
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+[gemini-3.5-flash-lite__thinking-default__prompt-fead257b] 1/4 done, failures 0 | g11: faithfulness 1.00, relevancy 5
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 504 Gateway Timeout"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+[gemini-3.5-flash-lite__thinking-default__prompt-fead257b] 2/4 done, failures 0 | g16: faithfulness 1.00, relevancy 5
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 503 Service Unavailable"
+[gemini-3.5-flash-lite__thinking-default__prompt-fead257b] 3/4 done, failures 1 | g31: FAILED 503 (not cached)
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 503 Service Unavailable"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 503 Service Unavailable"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+[gemini-3.5-flash-lite__thinking-default__prompt-fead257b] 4/4 done, failures 1 | g05: faithfulness 1.00, relevancy 5
+[gemini-3.5-flash-lite__thinking-default__prompt-fead257b] finished: 3/4 judged, failed ['g31']; judge requests sent 20 (cached ones are free); saved eval\results\judgments\gemini-3.5-flash-lite__thinking-default__prompt-fead257b.json
+judging 2 answer(s) from gemini-3.1-flash-lite__thinking-default__prompt-fead257b with gemma-4-31b-it
+query embeddings: 2 cached, 0 to embed (0 request to gemini-embedding-2)
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 503 Service Unavailable"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 504 Gateway Timeout"
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 503 Service Unavailable"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 200 OK"
+[gemini-3.1-flash-lite__thinking-default__prompt-fead257b] 1/2 done, failures 0 | g15: faithfulness 1.00, relevancy 5
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 503 Service Unavailable"
+INFO google_genai.models: AFC is enabled with max remote calls: 10.
+INFO httpx2: HTTP Request: POST https://generativelanguage.googleapis.com/v1/models/gemma-4-31b-it:generateContent "HTTP/1.1 504 Gateway Timeout"
+[gemini-3.1-flash-lite__thinking-default__prompt-fead257b] 2/2 done, failures 1 | g32: FAILED 504 (not cached)
+[gemini-3.1-flash-lite__thinking-default__prompt-fead257b] finished: 1/2 judged, failed ['g32']; judge requests sent 9 (cached ones are free); saved eval\results\judgments\gemini-3.1-flash-lite__thinking-default__prompt-fead257b.json
+===== F2 retry done 2026-12-08T10:06:41Z =====

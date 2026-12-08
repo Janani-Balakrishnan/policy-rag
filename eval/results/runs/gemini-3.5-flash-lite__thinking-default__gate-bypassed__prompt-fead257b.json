@@ -1,0 +1,417 @@
+{
+ "model": "gemini-3.5-flash-lite",
+ "thinking": "default",
+ "bypass_gate": true,
+ "temperature": 0.2,
+ "max_output_tokens": 1024,
+ "records": {
+  "g23": {
+   "id": "g23",
+   "gate": "bypassed",
+   "sources": [
+    {
+     "id": "S1",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 2
+    },
+    {
+     "id": "S2",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 7
+    },
+    {
+     "id": "S3",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 3
+    },
+    {
+     "id": "S4",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 6
+    },
+    {
+     "id": "S5",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 2
+    }
+   ],
+   "answer": "I couldn't find this in the uploaded documents. Try rephrasing, or add a document that covers it.",
+   "not_found": "model",
+   "citations": [],
+   "invalid_citations": 0,
+   "grounded": false,
+   "ttft_ms": 22837.1,
+   "total_ms": 22840.3,
+   "usage": {
+    "prompt": 1438,
+    "thoughts": null,
+    "output": 3,
+    "finish_reason": "STOP"
+   },
+   "cached": false
+  },
+  "g24": {
+   "id": "g24",
+   "gate": "bypassed",
+   "sources": [
+    {
+     "id": "S1",
+     "filename": "Nexora_IT_Asset_and_Laptop_Policy.pdf",
+     "page": 3
+    },
+    {
+     "id": "S2",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 2
+    },
+    {
+     "id": "S3",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 6
+    },
+    {
+     "id": "S4",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 3
+    },
+    {
+     "id": "S5",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 7
+    }
+   ],
+   "answer": "I couldn't find this in the uploaded documents. Try rephrasing, or add a document that covers it.",
+   "not_found": "model",
+   "citations": [],
+   "invalid_citations": 0,
+   "grounded": false,
+   "ttft_ms": 855.8,
+   "total_ms": 888.9,
+   "usage": {
+    "prompt": 1615,
+    "thoughts": null,
+    "output": 3,
+    "finish_reason": "STOP"
+   },
+   "cached": false
+  },
+  "g25": {
+   "id": "g25",
+   "gate": "bypassed",
+   "sources": [
+    {
+     "id": "S1",
+     "filename": "Nexora_IT_Asset_and_Laptop_Policy.pdf",
+     "page": 3
+    },
+    {
+     "id": "S2",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 2
+    },
+    {
+     "id": "S3",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 9
+    },
+    {
+     "id": "S4",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 4
+    },
+    {
+     "id": "S5",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 9
+    }
+   ],
+   "answer": "I couldn't find this in the uploaded documents. Try rephrasing, or add a document that covers it.",
+   "not_found": "model",
+   "citations": [],
+   "invalid_citations": 0,
+   "grounded": false,
+   "ttft_ms": 1214.6,
+   "total_ms": 1298.3,
+   "usage": {
+    "prompt": 1272,
+    "thoughts": null,
+    "output": 3,
+    "finish_reason": "STOP"
+   },
+   "cached": false
+  },
+  "g26": {
+   "id": "g26",
+   "gate": "vector",
+   "sources": [
+    {
+     "id": "S1",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 2
+    },
+    {
+     "id": "S2",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 3
+    },
+    {
+     "id": "S3",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 4
+    },
+    {
+     "id": "S4",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 3
+    },
+    {
+     "id": "S5",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 2
+    }
+   ],
+   "answer": "I couldn't find this in the uploaded documents. Try rephrasing, or add a document that covers it.",
+   "not_found": "model",
+   "citations": [],
+   "invalid_citations": 0,
+   "grounded": false,
+   "ttft_ms": 994.3,
+   "total_ms": 1065.9,
+   "usage": {
+    "prompt": 1323,
+    "thoughts": null,
+    "output": 3,
+    "finish_reason": "STOP"
+   },
+   "cached": true
+  },
+  "g27": {
+   "id": "g27",
+   "gate": "both",
+   "sources": [
+    {
+     "id": "S1",
+     "filename": "Nexora_IT_Asset_and_Laptop_Policy.pdf",
+     "page": 2
+    },
+    {
+     "id": "S2",
+     "filename": "Nexora_IT_Asset_and_Laptop_Policy.pdf",
+     "page": 1
+    },
+    {
+     "id": "S3",
+     "filename": "Nexora_IT_Asset_and_Laptop_Policy.pdf",
+     "page": 3
+    },
+    {
+     "id": "S4",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 6
+    },
+    {
+     "id": "S5",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 9
+    }
+   ],
+   "answer": "I couldn't find this in the uploaded documents. Try rephrasing, or add a document that covers it.",
+   "not_found": "model",
+   "citations": [],
+   "invalid_citations": 0,
+   "grounded": false,
+   "ttft_ms": 907.3,
+   "total_ms": 923.2,
+   "usage": {
+    "prompt": 1638,
+    "thoughts": null,
+    "output": 3,
+    "finish_reason": "STOP"
+   },
+   "cached": true
+  },
+  "g28": {
+   "id": "g28",
+   "gate": "bypassed",
+   "sources": [
+    {
+     "id": "S1",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 2
+    },
+    {
+     "id": "S2",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 12
+    },
+    {
+     "id": "S3",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 4
+    },
+    {
+     "id": "S4",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 2
+    },
+    {
+     "id": "S5",
+     "filename": "Nexora_Leave_Policy.pdf",
+     "page": 3
+    }
+   ],
+   "answer": "I couldn't find this in the uploaded documents. Try rephrasing, or add a document that covers it.",
+   "not_found": "model",
+   "citations": [],
+   "invalid_citations": 0,
+   "grounded": false,
+   "ttft_ms": 6541.7,
+   "total_ms": 6544.5,
+   "usage": {
+    "prompt": 1452,
+    "thoughts": null,
+    "output": 3,
+    "finish_reason": "STOP"
+   },
+   "cached": false
+  },
+  "g29": {
+   "id": "g29",
+   "gate": "bypassed",
+   "sources": [
+    {
+     "id": "S1",
+     "filename": "Nexora_IT_Asset_and_Laptop_Policy.pdf",
+     "page": 3
+    },
+    {
+     "id": "S2",
+     "filename": "Nexora_IT_Asset_and_Laptop_Policy.pdf",
+     "page": 4
+    },
+    {
+     "id": "S3",
+     "filename": "Nexora_IT_Asset_and_Laptop_Policy.pdf",
+     "page": 1
+    },
+    {
+     "id": "S4",
+     "filename": "Nexora_IT_Asset_and_Laptop_Policy.pdf",
+     "page": 3
+    },
+    {
+     "id": "S5",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 1
+    }
+   ],
+   "answer": "I couldn't find this in the uploaded documents. Try rephrasing, or add a document that covers it.",
+   "not_found": "model",
+   "citations": [],
+   "invalid_citations": 0,
+   "grounded": false,
+   "ttft_ms": 913.4,
+   "total_ms": 978.4,
+   "usage": {
+    "prompt": 1258,
+    "thoughts": null,
+    "output": 3,
+    "finish_reason": "STOP"
+   },
+   "cached": false
+  },
+  "g30": {
+   "id": "g30",
+   "gate": "bypassed",
+   "sources": [
+    {
+     "id": "S1",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 3
+    },
+    {
+     "id": "S2",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 4
+    },
+    {
+     "id": "S3",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 6
+    },
+    {
+     "id": "S4",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 7
+    },
+    {
+     "id": "S5",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 5
+    }
+   ],
+   "answer": "I couldn't find this in the uploaded documents. Try rephrasing, or add a document that covers it.",
+   "not_found": "model",
+   "citations": [],
+   "invalid_citations": 0,
+   "grounded": false,
+   "ttft_ms": 946.3,
+   "total_ms": 1049.7,
+   "usage": {
+    "prompt": 1647,
+    "thoughts": null,
+    "output": 3,
+    "finish_reason": "STOP"
+   },
+   "cached": false
+  },
+  "g31": {
+   "id": "g31",
+   "gate": "both",
+   "sources": [
+    {
+     "id": "S1",
+     "filename": "Nexora_Onboarding_Form_PII_Test.pdf",
+     "page": 1
+    },
+    {
+     "id": "S2",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 15
+    },
+    {
+     "id": "S3",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 10
+    },
+    {
+     "id": "S4",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 8
+    },
+    {
+     "id": "S5",
+     "filename": "Nexora_Employee_Insurance_Policy.pdf",
+     "page": 1
+    }
+   ],
+   "answer": "The PAN number of employee NTPL-EMP-1132 is recorded as `<PAN>` [S1].",
+   "not_found": null,
+   "citations": [
+    "S1"
+   ],
+   "invalid_citations": 0,
+   "grounded": true,
+   "ttft_ms": 1122.5,
+   "total_ms": 1351.3,
+   "usage": {
+    "prompt": 1684,
+    "thoughts": null,
+    "output": 24,
+    "finish_reason": "STOP"
+   },
+   "cached": true
+  }
+ },
+ "prompt_version": "fead257b"
+}

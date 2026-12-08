@@ -2,9 +2,16 @@
 Step 5 evaluation CLI. Runs on the host against the compose database (127.0.0.1).
 
     python -m eval.run retrieval      stage B: retrieval quality per mode, no LLM
+    python -m eval.run calibrate      stage C: not-found gate thresholds, no API calls
+    python -m eval.run generate --model M [--thinking low] [--subset all|unanswerable|flash]
+                       [--bypass-gate] [--limit N] [--yes]     stage D: answers (uses quota)
+    python -m eval.run checks         stage E: deterministic checks, no API calls
+    python -m eval.run judge --run RUN [--ids g01,g02] [--show-raw]   stage F (uses quota)
+    python -m eval.run judge-check    planted errors the judge must catch (cached)
+    python -m eval.run stability --id g19 --model M [--thinking low] [--n 3]
 
-Reads .env for the database login and GEMINI_API_KEY (needed only for query embeddings,
-which are cached in eval/cache/). Never prints either.
+Reads .env for the database login and GEMINI_API_KEY (query embeddings, cached in
+eval/cache/, and generation). Never prints either.
 """
 
 import argparse
@@ -380,12 +387,370 @@ def cap_experiment() -> None:
         print("  (* = expected page)")
 
 
+# ---------------------------------------------------------------- stage D: generation
+RUNS_DIR = RESULTS_DIR / "runs"
+LEDGER_PATH = Path(__file__).parent / "cache" / "quota_ledger.jsonl"
+SUBSETS = ("all", "unanswerable", "flash")
+
+
+def run_id(model: str, thinking: str, bypass: bool, prompt: str) -> str:
+    return (f"{model}__thinking-{thinking}" + ("__gate-bypassed" if bypass else "")
+            + f"__prompt-{prompt}")
+
+
+def select(questions, subset: str, limit):
+    chosen = [q for q in questions if subset == "all"
+              or (subset == "unanswerable" and not q.answerable)
+              or (subset == "flash" and q.flash_subset)]
+    return chosen[:limit] if limit else chosen
+
+
+async def build_items(questions, bypass: bool):
+    """Retrieval + gate (c) + prompt for each question, exactly as the API does it.
+    Local only: cached query embeddings, the database and the CPU reranker."""
+    import numpy as np
+
+    from app import answer, db, main as api, prompting, rerank, retrieval, roles
+    from eval.generate import Item
+
+    vectors = query_embeddings(questions)
+    engine = db.make_engine(database_url())
+    items = []
+    try:
+        async with db.make_sessionmaker(engine)() as session:
+            for q in questions:
+                vector = np.array(vectors[q.question], dtype=np.float32)
+                result = await retrieval.retrieve(
+                    session, q.question, roles.tags_for(q.role),
+                    embed_query=lambda _q, v=vector: v, rerank=rerank.rerank)
+                prepared = answer.prepare(result, api.TOP_K, api.MIN_RERANK_SCORE,
+                                          api.MIN_VECTOR_SIMILARITY, answer.AskTrace())
+                hits, gate = prepared.hits, prepared.gate
+                if bypass and gate == "both_failed":
+                    hits, gate = result.candidates[:api.TOP_K], "bypassed"
+                items.append(Item(q.id, gate,
+                                  prompting.build_prompt(q.question, hits) if hits else None,
+                                  prompting.sources_for(hits)))
+    finally:
+        await engine.dispose()
+    return items
+
+
+async def generate_stage(args) -> None:
+    from datetime import datetime, timezone
+
+    from app import main as api
+    from eval import generate as gen
+    from eval import golden, quota
+    from eval.cache import DiskCache
+
+    limit = quota.limit_for(args.model)
+    if args.thinking != "default":
+        from google.genai import types
+        known = [m.value.lower() for m in types.ThinkingLevel]
+        if args.thinking not in known:
+            raise SystemExit(f"--thinking must be default or one of {known}")
+    settings = gen.Settings(args.model, args.thinking, api.LLM_TEMPERATURE,
+                            api.LLM_MAX_OUTPUT_TOKENS)
+    questions = select(golden.load(), args.subset, args.limit)
+    print(f"building prompts for {len(questions)} questions (local retrieval, no API calls)")
+    items = await build_items(questions, args.bypass_gate)
+
+    cache, ledger = DiskCache("answers"), quota.Ledger(LEDGER_PATH)
+    planned = gen.planned_requests(items, settings, cache)
+    used = ledger.used_today(args.model)
+    left = limit.rpd - used
+    gate_nf = sum(1 for i in items if i.prompt is None)
+    print(f"planned: {planned} request(s) to {args.model} (thinking {args.thinking}); "
+          f"{len(items) - planned - gate_nf} cached, {gate_nf} not-found by the gate; "
+          f"pace {limit.target_rpm}/min; used today by this eval {used}/{limit.rpd} "
+          f"(resets {quota.next_reset(datetime.now(timezone.utc)):%H:%M} UTC)")
+    if planned > left:
+        raise SystemExit(f"refused: {planned} requests don't fit in the {left} left today")
+    if planned and not args.yes and input("proceed? [y/N] ").strip().lower() != "y":
+        raise SystemExit("cancelled")
+
+    outcome = await gen.run(items, settings, gen.make_call(api._gemini()), cache=cache,
+                            ledger=ledger,
+                            throttle=quota.Throttle(quota.min_interval_s(limit.target_rpm)),
+                            daily_left=left)
+
+    RUNS_DIR.mkdir(parents=True, exist_ok=True)
+    version = gen.prompt_version()
+    path = RUNS_DIR / f"{run_id(args.model, args.thinking, args.bypass_gate, version)}.json"
+    saved = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {
+        "model": args.model, "thinking": args.thinking, "bypass_gate": args.bypass_gate,
+        "prompt_version": version,
+        "temperature": settings.temperature, "max_output_tokens": settings.max_output_tokens,
+        "records": {}}
+    for record in outcome.records:
+        saved["records"][record["id"]] = record
+    path.write_text(json.dumps(saved, indent=1, ensure_ascii=False), encoding="utf-8")
+
+    print(f"{path.stem}: {gen.summary(outcome.records, outcome.requests)}")
+    if outcome.stopped:
+        print(f"STOPPED: {outcome.stopped}. {len(outcome.remaining)} question(s) remain: "
+              f"{', '.join(outcome.remaining)}. Rerun the same command to resume.")
+
+
+# ---------------------------------------------------------------- stage E: checks
+async def checks_stage() -> None:
+    from sqlalchemy import select as sql_select
+
+    from app import db, roles
+    from eval import checks, golden
+
+    questions = {q.id: q for q in golden.load()}
+    engine = db.make_engine(database_url())
+    try:
+        async with db.make_sessionmaker(engine)() as session:
+            document_tags = dict((await session.execute(
+                sql_select(db.Document.filename, db.Document.allowed_roles))).all())
+    finally:
+        await engine.dispose()
+    role_tags = {r: roles.tags_for(r) for r in roles.ROLE_TAGS}
+
+    rows, details = [], []
+    for path in sorted(RUNS_DIR.glob("*.json")):
+        run = json.loads(path.read_text(encoding="utf-8"))
+        records = list(run["records"].values())
+        c = checks.check_run(records, questions, role_tags, document_tags)
+        rows.append([path.stem, len(records), c["unanswerable_not_found"],
+                     c["wrongly_not_found"], c["citation_hit"], c["grounded"],
+                     c["invalid_citations"], c["role_leakage"], len(c["pii_hits"]),
+                     len(c["placeholder_as_value"]),
+                     len(c["errors"]), len(c["cut_off"])])
+        details.append(f"- **{path.stem}**: false answers {c['false_answers'] or '–'}; "
+                       f"wrongly not-found {c['wrongly_not_found_ids'] or '–'}; "
+                       f"citation misses {c['citation_misses'] or '–'}; "
+                       f"PII {c['pii_hits'] or '–'}; "
+                       f"placeholder as value {c['placeholder_as_value'] or '–'}; "
+                       f"errors {c['errors'] or '–'}; "
+                       f"cut off (MAX_TOKENS) {c['cut_off'] or '–'}")
+    print("## Stage E: deterministic checks\n")
+    print(md_table(["run", "n", "not-found on unanswerable", "wrongly not-found",
+                    "citation hit", "grounded", "invalid cites", "role leakage",
+                    "PAN/Aadhaar hits", "placeholder as value", "errors", "cut off"], rows))
+    print("\n" + "\n".join(details))
+
+
+# ---------------------------------------------------------------- stage F: judge
+JUDGMENTS_DIR = RESULTS_DIR / "judgments"
+
+
+def make_judge():
+    from app import main as api
+    from eval import judge as jd
+    from eval import quota
+    from eval.cache import DiskCache
+    limit = quota.limit_for(jd.JUDGE_MODEL)
+    return jd.Judge(jd.make_call(api._gemini()), DiskCache("judgments"),
+                    quota.TokenWindow(jd.TOKENS_PER_MINUTE),
+                    quota.Throttle(quota.min_interval_s(limit.target_rpm)))
+
+
+def print_judgment(result, show_raw: bool) -> None:
+    if show_raw:
+        for step, text in result["raw"].items():
+            print(f"--- raw {step} ---\n{text.strip()}")
+    print("--- parsed ---")
+    for c in result["claims"]:
+        print(f"  [{c.get('verdict', '-')}] {c['claim']}"
+              + (f"  <- {c['source']}: \"{c['evidence']}\"" if c.get("source") else ""))
+    f = result["faithfulness"]
+    print(f"  faithfulness {'-' if f is None else f'{f:.2f}'}, relevancy {result['relevancy']}"
+          f" ({result['relevancy_reason']})")
+
+
+async def judge_check_stage() -> None:
+    """Planted errors the judge must catch (eval/judge_check.py). Exit code 1 on failure."""
+    from eval import golden
+    from eval import judge_check as jc
+
+    by_id = {q.id: q for q in golden.load()}
+    items = {i.id: i for i in await build_items(
+        [by_id[c.question_id] for c in jc.CASES], bypass=False)}
+    judge = make_judge()
+    results, failed = {}, False
+    for case in jc.CASES:
+        q = by_id[case.question_id]
+        print(f"\n=== {case.name} ({q.id}): {q.question}\nPLANTED ANSWER: {case.answer}")
+        result = await judge.judge(q.question, case.answer, items[q.id].prompt)
+        print_judgment(result, show_raw=True)
+        passed, problems = jc.evaluate(case, result["claims"])
+        failed |= not passed
+        print("PASS" if passed else "FAIL: " + "; ".join(problems))
+        results[case.name] = {"passed": passed, "problems": problems, **result}
+    RESULTS_DIR.mkdir(exist_ok=True)
+    (RESULTS_DIR / "judge_check.json").write_text(
+        json.dumps(results, indent=1, ensure_ascii=False), encoding="utf-8")
+    print(f"\njudge requests sent: {judge.requests} (cached ones are free)")
+    if failed:
+        raise SystemExit(1)
+
+
+async def stability_stage(args) -> None:
+    """The same question, N separate requests (sample 1..N in the cache key)."""
+    from app import main as api
+    from eval import generate as gen
+    from eval import golden, quota
+    from eval.cache import DiskCache
+
+    by_id = {q.id: q for q in golden.load()}
+    (item,) = await build_items([by_id[args.id]], bypass=False)
+    limit = quota.limit_for(args.model)
+    cache, ledger = DiskCache("answers"), quota.Ledger(LEDGER_PATH)
+    call = gen.make_call(api._gemini())
+    throttle = quota.Throttle(quota.min_interval_s(limit.target_rpm))
+    print(f"{args.id}: {args.n} samples from {args.model} (thinking {args.thinking}), "
+          f"prompt {gen.prompt_version()}")
+    rows = []
+    for k in range(1, args.n + 1):
+        settings = gen.Settings(args.model, args.thinking, api.LLM_TEMPERATURE,
+                                api.LLM_MAX_OUTPUT_TOKENS, sample=k)
+        out = await gen.run([item], settings, call, cache=cache, ledger=ledger,
+                            throttle=throttle, daily_left=limit.rpd - ledger.used_today(args.model))
+        record = out.records[0] if out.records else {"error": out.stopped}
+        rows.append({"sample": k, "requests": out.requests, **record})
+        state = ("error " + str(record["error"]) if "error" in record
+                 else "NOT_FOUND" if record["not_found"] else "answered")
+        print(f"- sample {k}: {state}" + ("" if record.get("not_found") or "error" in record
+                                          else f": {record['answer'][:400]}"))
+    answered = sum(1 for r in rows if "error" not in r and not r["not_found"])
+    print(f"answered {answered}/{args.n}")
+    RESULTS_DIR.mkdir(exist_ok=True)
+    (RESULTS_DIR / f"stability_{args.id}.json").write_text(
+        json.dumps({"model": args.model, "thinking": args.thinking,
+                    "prompt_version": gen.prompt_version(), "samples": rows},
+                   indent=1, ensure_ascii=False), encoding="utf-8")
+
+
+async def judge_stage(args) -> None:
+    from app import main as api
+    from eval import golden, quota
+    from eval import judge as jd
+    from eval.cache import DiskCache
+
+    run = json.loads((RUNS_DIR / f"{args.run}.json").read_text(encoding="utf-8"))
+    by_id = {q.id: q for q in golden.load()}
+    ids = args.ids.split(",") if args.ids else list(run["records"])
+    targets = [i for i in ids if "error" not in run["records"][i]
+               and not run["records"][i]["not_found"]]
+    skipped = [i for i in ids if i not in targets]
+    print(f"judging {len(targets)} answer(s) from {args.run} with {jd.JUDGE_MODEL}"
+          + (f"; skipped (not-found or error): {', '.join(skipped)}" if skipped else ""))
+    # The generation prompts, rebuilt exactly (local retrieval only), for their <context>.
+    items = {i.id: i for i in await build_items([by_id[i] for i in targets], bypass=False)}
+    if run.get("bypass_gate"):
+        raise SystemExit("judge the normal runs; gate-bypassed runs only test NOT_FOUND")
+
+    judge = make_judge()
+    JUDGMENTS_DIR.mkdir(parents=True, exist_ok=True)
+    path = JUDGMENTS_DIR / f"{args.run}.json"
+    saved = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    # Up to --concurrency answers at once; the shared judge keeps 20/min and 12K tokens/min.
+    progress = {"done": 0, "failed": []}
+
+    def on_done(qid, result, error):
+        progress["done"] += 1
+        if error is None:
+            saved[qid] = result           # saved after every answer, so a stop loses nothing
+            path.write_text(json.dumps(saved, indent=1, ensure_ascii=False), encoding="utf-8")
+            f = result["faithfulness"]
+            outcome = (f"faithfulness {'-' if f is None else f'{f:.2f}'}, "
+                       f"relevancy {result['relevancy']}")
+        else:
+            progress["failed"].append(qid)
+            if isinstance(error, jd.JudgeParseError):
+                outcome = f"PARSE ERROR {error} (raw reply cached)"
+            elif isinstance(error, jd.JudgeIncomplete):
+                outcome = f"CUT OFF {error} (not cached)"
+            else:
+                from app import gemini_retry
+                outcome = f"FAILED {gemini_retry.status_of(error)} (not cached)"
+        print(f"[{args.run}] {progress['done']}/{len(targets)} done, "
+              f"failures {len(progress['failed'])} | {qid}: {outcome}", flush=True)
+        if result and args.show_raw:
+            q = by_id[qid]
+            print(f"=== {qid} ({q.type}): {q.question}\nANSWER: {run['records'][qid]['answer']}")
+            print_judgment(result, show_raw=True)
+
+    jobs = {qid: (by_id[qid].question, run["records"][qid]["answer"], items[qid].prompt)
+            for qid in targets}
+    await jd.judge_all(judge, jobs, args.concurrency, on_done)
+    failed = progress["failed"]
+    print(f"[{args.run}] finished: {len(targets) - len(failed)}/{len(targets)} judged, "
+          f"failed {failed or '–'}; judge requests sent {judge.requests} (cached ones are free); "
+          f"saved {path.relative_to(ROOT)}")
+
+
+async def human_labels_stage(args) -> None:
+    """Write eval/human_labels.jsonl (10 answers, empty label fields) from the judgments."""
+    from eval import golden, labels
+    from eval import judge as jd
+
+    by_id = {q.id: q for q in golden.load()}
+    candidates = []
+    for run in args.runs.split(","):
+        judged = json.loads((JUDGMENTS_DIR / f"{run}.json").read_text(encoding="utf-8"))
+        records = json.loads((RUNS_DIR / f"{run}.json").read_text(encoding="utf-8"))["records"]
+        for qid, j in judged.items():
+            candidates.append({"run": run, "id": qid, "type": by_id[qid].type,
+                               "faithfulness": j["faithfulness"], "relevancy": j["relevancy"],
+                               "answer": records[qid]["answer"]})
+    chosen = labels.select(candidates)
+    items = {i.id: i for i in await build_items([by_id[c["id"]] for c in chosen], bypass=False)}
+    lines, keys = [], {}
+    for n, c in enumerate(chosen, start=1):
+        label_id = f"h{n:02}"
+        q = by_id[c["id"]]
+        lines.append(json.dumps({
+            "label_id": label_id, "question_id": q.id, "question": q.question,
+            "answer": c["answer"], "sources": jd.context_of(items[q.id].prompt),
+            "faithful": None, "relevancy": None, "notes": ""}, ensure_ascii=False))
+        keys[label_id] = {"run": c["run"], "question_id": q.id,
+                          "judge_faithfulness": c["faithfulness"],
+                          "judge_relevancy": c["relevancy"]}
+    out = Path(__file__).parent / "human_labels.jsonl"
+    if out.exists() and not args.overwrite:
+        raise SystemExit(f"{out.relative_to(ROOT)} exists (may hold your labels); use --overwrite")
+    out.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    (RESULTS_DIR / "human_label_keys.json").write_text(json.dumps(keys, indent=1), encoding="utf-8")
+    print(f"wrote {out.relative_to(ROOT)} ({len(lines)} answers); judge scores kept apart in "
+          f"eval/results/human_label_keys.json")
+    for label_id, k in keys.items():
+        print(f"  {label_id}: {k['question_id']} from {k['run']}")
+
+
 def main(argv=None) -> None:
     parser = argparse.ArgumentParser(prog="python -m eval.run")
     sub = parser.add_subparsers(dest="stage", required=True)
     sub.add_parser("retrieval", help="stage B: retrieval metrics, no LLM")
     sub.add_parser("calibrate", help="stage C: not-found gate thresholds, no LLM")
     sub.add_parser("cap-experiment", help="per-document cap in the top k, no API calls")
+    g = sub.add_parser("generate", help="stage D: answers from one model (uses quota)")
+    g.add_argument("--model", required=True)
+    g.add_argument("--thinking", default="default", help="default, or a level such as low")
+    g.add_argument("--subset", choices=SUBSETS, default="all")
+    g.add_argument("--limit", type=int, help="only the first N selected questions")
+    g.add_argument("--bypass-gate", action="store_true",
+                   help="send questions the gate would stop to the model anyway")
+    g.add_argument("--yes", action="store_true", help="don't ask before sending requests")
+    sub.add_parser("checks", help="stage E: deterministic checks on all runs, no API calls")
+    j = sub.add_parser("judge", help="stage F: gemma judge on one run (uses quota)")
+    j.add_argument("--run", required=True, help="run file name in eval/results/runs, no .json")
+    j.add_argument("--ids", help="comma-separated question ids (default: all answered)")
+    j.add_argument("--show-raw", action="store_true", help="print the judge's raw replies")
+    j.add_argument("--concurrency", type=int, default=4, help="answers judged at once")
+    sub.add_parser("judge-check", help="planted errors the judge must catch (uses quota once)")
+    st = sub.add_parser("stability", help="one question, N separate requests (uses quota)")
+    st.add_argument("--id", required=True)
+    st.add_argument("--model", required=True)
+    st.add_argument("--thinking", default="default")
+    st.add_argument("--n", type=int, default=3)
+    hl = sub.add_parser("human-labels", help="write eval/human_labels.jsonl from judgments")
+    hl.add_argument("--runs", required=True, help="comma-separated run names")
+    hl.add_argument("--overwrite", action="store_true")
     args = parser.parse_args(argv)
     # Windows consoles default to cp1252, which cannot print ₹, → or –.
     sys.stdout.reconfigure(encoding="utf-8")
@@ -400,6 +765,18 @@ def main(argv=None) -> None:
     sys.path.insert(0, str(ROOT))
     if args.stage == "retrieval":
         asyncio.run(retrieval_stage())
+    elif args.stage == "generate":
+        asyncio.run(generate_stage(args))
+    elif args.stage == "checks":
+        asyncio.run(checks_stage())
+    elif args.stage == "judge":
+        asyncio.run(judge_stage(args))
+    elif args.stage == "judge-check":
+        asyncio.run(judge_check_stage())
+    elif args.stage == "stability":
+        asyncio.run(stability_stage(args))
+    elif args.stage == "human-labels":
+        asyncio.run(human_labels_stage(args))
 
 
 if __name__ == "__main__":

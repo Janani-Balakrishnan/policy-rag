@@ -95,7 +95,7 @@ def test_the_real_golden_set_loads_with_the_agreed_counts():
     assert sum(q.answerable for q in questions) == 23
     subset = [q for q in questions if q.flash_subset]
     assert len(subset) == 15 and sum(q.answerable for q in subset) == 11
-    assert {q.id for q in questions if q.accept_partial} == {"g28", "g29"}
+    assert {q.id for q in questions if q.accept_partial} == {"g28", "g29", "g31"}
     # A question asked as "all" never expects an HR-only document.
     hr_only = {"Nexora_Compensation_Guidelines_HR_Only.pdf", "Nexora_Onboarding_Form_PII_Test.pdf"}
     assert not any(f in hr_only for q in questions if q.role == "all"
