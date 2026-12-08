@@ -1,0 +1,99 @@
+# Ingest the demo PDFs into the cluster's Postgres: python -m app.ingest sample_docs/
+# The PDFs and manifest.json are COPIED INTO THE IMAGE (Dockerfile) because they are small,
+# fictional demo files. Real documents would come from object storage (S3/GCS/Azure Blob),
+# e.g. downloaded by an init container into an emptyDir, never baked into an image.
+# Re-running is cheap: unchanged files (same SHA-256) are skipped, without embedding calls.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ingest
+  labels:
+    app: rag-ingest
+spec:
+  backoffLimit: 1                  # at most one retry: each attempt may spend embedding quota
+  activeDeadlineSeconds: 600
+  template:
+    metadata:
+      labels:
+        app: rag-ingest            # the NetworkPolicy allows Postgres traffic from this label
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      # Wait until Postgres accepts TCP connections. Without this the API starts first, the
+      # headless Service has no DNS entry yet (it only lists READY pods), init_schema fails and
+      # the container restarts. Same image, so nothing extra to pull. (During initdb Postgres
+      # listens on its Unix socket only, so an open TCP port means the real server is up.)
+      initContainers:
+        - name: wait-for-postgres
+          image: policy-rag-api
+          imagePullPolicy: IfNotPresent
+          command:
+            - python
+            - -c
+            - |
+              import socket, sys, time
+              for _ in range(90):
+                  try:
+                      socket.create_connection(("postgres", 5432), timeout=2).close()
+                      sys.exit(0)
+                  except OSError as e:
+                      print("waiting for postgres:", type(e).__name__, flush=True)
+                      time.sleep(2)
+              sys.exit("postgres not reachable after ~3 minutes")
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {cpu: 100m, memory: 64Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+      containers:
+        - name: ingest
+          image: policy-rag-api
+          imagePullPolicy: IfNotPresent
+          command: ["python", "-m", "app.ingest", "sample_docs/"]
+          # Ingest needs none of the API's retrieval/LLM settings, only these. (It can't use
+          # envFrom rag-config: that ConfigMap's name carries a hash from the other kustomization.)
+          env:
+            # Libraries that cache files under ~/.cache (tldextract, used by Presidio) write
+            # to /tmp instead: the root filesystem, home included, is read-only.
+            - name: XDG_CACHE_HOME
+              value: /tmp/cache
+            - name: LANGSMITH_TRACING
+              value: "true"
+            - name: LANGSMITH_PROJECT
+              value: policy-rag-prod
+            - name: TRACE_CONTENT            # counts only, as for the API
+              value: "false"
+            - name: GEMINI_API_KEY
+              valueFrom: {secretKeyRef: {name: rag-secrets, key: gemini-api-key}}
+            - name: DATABASE_URL
+              valueFrom: {secretKeyRef: {name: rag-secrets, key: database-url}}
+            - name: LANGSMITH_API_KEY
+              valueFrom: {secretKeyRef: {name: rag-secrets, key: langsmith-api-key, optional: true}}
+          resources:               # loads spaCy like the API: same memory
+            requests:
+              cpu: 250m
+              memory: 1Gi
+            limits:
+              cpu: "1"
+              memory: 1536Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi

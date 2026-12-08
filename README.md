@@ -3,7 +3,8 @@
 A small FastAPI service: ingest text, ask questions, get cited answers from Gemini.
 If nothing relevant is retrieved, it returns a fixed "not found" reply **without calling the LLM**.
 Chunks and embeddings are stored in PostgreSQL with pgvector, so they survive restarts.
-Includes Docker Compose for local runs and Kubernetes manifests (Deployment with probes, Service, HPA).
+Runs with Docker Compose, or on a local Kubernetes cluster (Docker Desktop): Postgres as a
+StatefulSet, 2 API replicas with probes and zero-downtime rolling updates, an ingest Job.
 
 ## How a question is answered
 
@@ -244,7 +245,8 @@ logged. The CLI ends with a table of redaction **counts** per type (never the va
 - **Memory:** the spaCy model needs ~1 GB RAM, the reranker ~150 MB more; each loads in a few
   seconds, once per process. `/healthz` answers immediately; `/readyz` returns 503
   ("PII model loading" / "reranker model loading") until both are ready.
-  The k8s memory limit (512Mi) is too small for this.
+  Measured: ~950 MB resident after both models load; in the cluster ~1.0 GiB of
+  non-file memory after real requests. The k8s pods request 1Gi and are limited to 1536Mi.
 
 ## Project layout
 
@@ -282,9 +284,17 @@ docker-compose.yml    PostgreSQL 16 + pgvector, and the API
 db/init/              SQL run once when the database volume is created
 .env.example          every setting, no real values
 Dockerfile
-k8s/deployment.yaml   2 replicas, rolling update, probes, resource limits, key from a Secret
-k8s/service.yaml      stable internal address + load balancing
-k8s/hpa.yaml          autoscale 2-10 pods at 70% CPU
+k8s/kustomization.yaml  kubectl apply -k k8s/: namespace, image tag, settings ConfigMap
+k8s/config.env        non-secret settings (become the ConfigMap rag-config-<hash>)
+k8s/postgres.yaml     Postgres StatefulSet + PVC, headless Service, init SQL ConfigMap
+k8s/deployment.yaml   API: 2 replicas, rolling update, probes, limits, non-root, read-only root
+k8s/service.yaml      ClusterIP: stable internal address + load balancing
+k8s/pdb.yaml          PodDisruptionBudget: keep at least 1 API pod during voluntary evictions
+k8s/networkpolicy.yaml  only API + ingest pods may reach Postgres (NOT enforced on Docker Desktop)
+k8s/hpa.yaml          autoscale 2-10 pods at 70% CPU (INACTIVE: needs metrics-server)
+k8s/ingest/           the ingest Job (applied on its own; see below)
+scripts/k8s-secrets.ps1  Secrets from .env, never printing a value
+scripts/k8s-up.ps1 / k8s-down.ps1  build + deploy + ingest / stop (keeps data unless -Purge)
 ```
 
 ## 1. Run locally
@@ -333,43 +343,154 @@ curl -N -X POST localhost:8000/ask/stream -H "Content-Type: application/json" \
 
 Or open http://localhost:8000/ for the demo page.
 
-## 2. Run on Kubernetes locally (minikube)
+## 2. Run on Kubernetes locally (Docker Desktop)
 
-> **Not updated for Postgres yet:** the Deployment has no `DATABASE_URL`, so pods won't start
-> until a database is added to the cluster. Use Docker Compose (section 1) for now.
+Uses Docker Desktop's built-in Kubernetes (Settings > Kubernetes > Enable, kubeadm), context
+`docker-desktop`. Its node uses Docker's own image store, so a locally built image needs no
+registry. Stop Docker Compose first if it runs (both would use memory in the same VM).
 
-Install Docker Desktop, `kubectl` and `minikube`, then:
-
-```bash
-minikube start
-minikube addons enable metrics-server            # needed for the HPA to read CPU
-
-eval $(minikube docker-env)                      # build the image inside minikube's Docker
-docker build -t rag-demo:1.0 .
-
-kubectl create secret generic rag-secrets --from-literal=gemini-api-key=$GEMINI_API_KEY
-# optional, for tracing: add --from-literal=langsmith-api-key=$LANGSMITH_API_KEY
-kubectl apply -f k8s/
-
-kubectl get pods -w                              # wait for 2/2 Running and READY 1/1
-kubectl port-forward svc/rag-api 8000:80         # then use localhost:8000 as above
+```powershell
+.\scripts\k8s-up.ps1                          # build, Secrets, apply, wait, ingest (~2 min)
+kubectl port-forward -n policy-rag svc/rag-api 8001:80   # keep open; API on localhost:8001
+.\scripts\k8s-down.ps1                        # stop; keeps the namespace, Secrets and data
+.\scripts\k8s-down.ps1 -Purge                 # also deletes the database volume
 ```
+
+**What runs** (namespace `policy-rag`, `kubectl apply -k k8s/`):
+
+| Object | Details |
+|---|---|
+| `postgres` StatefulSet | `pgvector/pgvector:pg16`, 1Gi PVC `data-postgres-0`, headless Service, `pg_isready` probes, runs as uid 999 with a read-only root |
+| `rag-api` Deployment | 2 replicas, image `policy-rag-api:<tag>` (never `latest`), `IfNotPresent`, RollingUpdate `maxUnavailable: 0` / `maxSurge: 1` |
+| `rag-api` Service | ClusterIP port 80 -> 8000; reached with `kubectl port-forward` (no Ingress controller) |
+| `ingest` Job | `python -m app.ingest sample_docs/`, `backoffLimit: 1` |
+| PodDisruptionBudget | `minAvailable: 1` for the API |
+| NetworkPolicy | Postgres only from `app=rag-api` and `app=rag-ingest` pods |
+| HPA | `k8s/hpa.yaml` is kept but **not applied** (see below) |
+
+**Secrets** never go in git or on a command line. `scripts/k8s-secrets.ps1` reads only
+`GEMINI_API_KEY`, `LANGSMITH_API_KEY` (optional), `POSTGRES_USER`, `POSTGRES_PASSWORD` and
+`POSTGRES_DB` from `.env`. It builds `DATABASE_URL` for the in-cluster host `postgres`, with the
+password URL-encoded. Each value goes into its own file in a new folder under your temp folder,
+which is deleted in `finally`. Then `kubectl create secret --from-file ... --dry-run=client -o
+yaml | kubectl apply -f -` creates or updates the Secret. Before printing kubectl's output, the
+script checks that no secret value, raw or base64, appears in it. Everything that isn't secret
+is in `k8s/config.env`. The ConfigMap made from it carries a content hash in its name, so
+changing a setting rolls the pods.
+
+**API pod design:**
+- **Probes:**
+  - `startupProbe` on `/healthz`: up to 120 s; liveness starts only after it passes.
+  - `livenessProbe` on `/healthz`: restart after 60 s of no answer.
+  - `readinessProbe` on `/readyz`: in the Service only with the key set, both models loaded
+    and the database reachable.
+  - `/healthz` answers *before* the models finish loading (they load in the background). On
+    a busy node, a `/healthz` reply was seen taking over 3 s while spaCy loaded, so liveness
+    has 5 s timeouts and needs 4 failures in a row.
+- **Waiting for Postgres:** an init container (`wait-for-postgres`, same image) waits until
+  Postgres accepts TCP connections. Without it, the first deploy started the API before the
+  headless Service had a DNS entry for Postgres; `init_schema` failed and every pod restarted
+  once.
+- **Schema setup with 2 replicas:** both pods (and the ingest Job) run `init_schema` at
+  startup. It holds a Postgres advisory lock (`pg_advisory_xact_lock`), so the second waits
+  instead of failing on `duplicate key ... pg_type_typname_nsp_index`. Tests reproduce that
+  error without the lock.
+- **Resources:**
+  - Measured ~950 MB resident after spaCy (~650 MB) and the reranker load; in the cluster,
+    1,029 MiB of non-file memory after real requests.
+  - Request 1Gi / limit 1536Mi; CPU request 250m / limit 1, `RERANK_THREADS=1`.
+  - With one CPU, reranking 15 candidates takes ~1.5 s (vs ~1.1 s p50 with 2 threads in
+    Compose).
+  - The node has 2 CPUs; system pods reserve 850m, so the API's CPU request is kept low
+    enough for 3 API pods during a rolling update, plus Postgres and the Job.
+- **Security context:**
+  - `runAsNonRoot` with numeric uid 10001 (Kubernetes can only verify a number);
+    `allowPrivilegeEscalation: false`; all capabilities dropped; seccomp `RuntimeDefault`.
+  - `readOnlyRootFilesystem: true` with an `emptyDir` on `/tmp`. `XDG_CACHE_HOME=/tmp/cache`
+    gives tldextract (used by Presidio) a writable cache.
+  - No service-account token is mounted, because the app never calls the Kubernetes API.
+- **Graceful shutdown:**
+  - `preStop: sleep 5` gives the Service time to drop the pod from its endpoints before
+    uvicorn stops.
+  - `terminationGracePeriodSeconds: 60` lets a streamed answer (45 s deadline) finish.
+- **Tracing:** `TRACE_CONTENT=false` and `LANGSMITH_SAMPLE_RATE=0.1`, in project
+  `policy-rag-prod`.
+
+**How the PDFs reach the Job:** `sample_docs/` (5 fictional PDFs + `manifest.json`) is copied
+into the image. That's fine for demo data. Real documents would come from object storage (S3,
+GCS, Azure Blob), for example downloaded by an init container into an `emptyDir`, or read by
+an ingestion worker; never baked into an image. **The image therefore contains
+`Nexora_Onboarding_Form_PII_Test.pdf`, a fictional onboarding form with fake personal data**
+(PAN, Aadhaar, passport, bank account) used to test redaction. `.dockerignore` keeps `.env`,
+`eval/cache/` and `eval/results/` out of the build context. The Job is applied separately
+(`k8s/ingest/`): a Job runs once and its pod template can't be changed. So `k8s-up.ps1`
+deletes the old Job and creates a new one. Unchanged PDFs are skipped (same SHA-256, no
+embedding calls). The image tag appears in both `k8s/kustomization.yaml` and
+`k8s/ingest/kustomization.yaml`; `k8s-up.ps1` refuses to run if they differ.
+
+**Rolling update:** build the new tag, change `newTag` in both kustomizations, then
+`kubectl apply -k k8s/`. One new pod starts and becomes Ready before an old one is removed.
+
+**Limits of this setup (say them in an interview):**
+- **Postgres as a StatefulSet is for the demo.** Production would use a managed database
+  (Cloud SQL, RDS, Azure Database) with automated backups, point-in-time recovery and
+  failover. One Postgres pod is a single point of failure: deleting it was a ~8 s outage. The
+  data survives on the PVC, but there are no backups.
+- **`/readyz` depends on the database.** A Postgres outage longer than ~15 s (3 failed
+  readiness checks) takes *every* API pod out of the Service, and requests get "no
+  endpoints". That's acceptable here, because no request can be answered without the
+  database, but it means one dependency can empty the Service.
+- **The NetworkPolicy is not enforced:** Docker Desktop's Kubernetes has no network plugin
+  that implements policies. Checked: a pod labelled `app=not-allowed` still connected to
+  `postgres:5432`. The same file works on clusters that enforce policies (Calico, Cilium,
+  GKE, EKS with a policy engine).
+- **The HPA is inactive.** It needs metrics-server, which Docker Desktop doesn't include, so
+  `hpa.yaml` isn't in the kustomization. Without metrics-server, `kubectl top` doesn't work
+  either; pod memory was read from the cgroup:
+  `kubectl exec <pod> -- cat /sys/fs/cgroup/memory.peak`.
+- **`kubectl port-forward svc/...` attaches to ONE pod.** If that pod is deleted, the forward
+  breaks even though the Service is fine. The resilience checks below therefore send their
+  requests from a pod inside the cluster, through the Service.
+
+**Verified on Docker Desktop (v1.32.2), Step 7:**
+- **Deploy:** all pods Ready. The ingest Job stored 37 chunks (4 + 19 + 5 + 6 + 3).
+- **Answers:** `/ask` returned an answer with citations, and a not-found question was stopped
+  by the gate.
+- **Pod deletion:** one API pod was deleted under a loop of 1 request/s from inside the
+  cluster; 31/31 returned 200, and the new pod was Ready in ~22 s.
+- **Rolling update:**
+  - With only gate-stopped questions: 50/50 returned 200.
+  - With 1 in 10 questions going to the LLM: 29/31 returned 200. The 2 failures were the
+    app's own 503 after main, retry and fallback all timed out or failed on Google's side;
+    none was dropped by the rollout.
+- **Postgres pod deletion:** a new pod on the same PVC still had 37 chunks.
+- **Cold restart:** `k8s-down` then `k8s-up` gave 0 restarts, and the Job skipped all 5
+  unchanged PDFs.
 
 ## kubectl cheat sheet
 
+All commands take `-n policy-rag` (or set it once: `kubectl config set-context --current --namespace=policy-rag`).
+
 | Command | What it does |
 |---|---|
-| `kubectl apply -f k8s/` | Create or update everything in the folder |
-| `kubectl get pods` / `deploy` / `svc` / `hpa` | List resources |
-| `kubectl describe pod <name>` | Details + events (probe failures, image pull errors) |
-| `kubectl logs <pod>` / `-f` | Container logs / follow live |
-| `kubectl exec -it <pod> -- sh` | Shell inside a container |
-| `kubectl port-forward svc/rag-api 8000:80` | Reach a Service from your laptop |
-| `kubectl scale deploy rag-api --replicas=3` | Manual scaling |
-| `kubectl set image deploy/rag-api rag-api=rag-demo:1.1` | Rolling update to a new image |
+| `kubectl apply -k k8s/` | Create or update everything in the kustomization |
+| `kubectl diff -k k8s/` | Show what an apply would change, without changing anything |
+| `kubectl kustomize k8s/` | Print the final YAML kustomize produces |
+| `kubectl get pods,svc,pvc,jobs` | List the main resources |
+| `kubectl get pods -w` | Watch pods change state live |
+| `kubectl describe pod <name>` | Details + events (probe failures, OOMKilled, image errors) |
+| `kubectl get events --sort-by=.lastTimestamp` | Recent events in the namespace |
+| `kubectl logs <pod> -c rag-api` / `-f` / `--previous` | Logs / follow / the crashed container's logs |
+| `kubectl logs job/ingest` | The ingest report |
+| `kubectl exec -it <pod> -c rag-api -- sh` | Shell inside a container |
+| `kubectl exec postgres-0 -- sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'` | SQL shell in the cluster database |
+| `kubectl port-forward svc/rag-api 8001:80` | Reach the API on localhost:8001 |
 | `kubectl rollout status deploy/rag-api` | Watch an update finish |
-| `kubectl rollout undo deploy/rag-api` | Roll back to the previous version |
-| `kubectl delete -f k8s/` | Remove everything |
+| `kubectl rollout history deploy/rag-api` / `rollout undo deploy/rag-api` | Versions / roll back to the previous one |
+| `kubectl rollout restart deploy/rag-api` | Replace all pods (same spec), one by one |
+| `kubectl delete pod <name>` | Kill a pod; its controller makes a new one |
+| `kubectl exec <pod> -- cat /sys/fs/cgroup/memory.peak` | Peak memory (bytes) without metrics-server |
+| `.\scripts\k8s-down.ps1` / `-Purge` | Stop, keeping data / delete everything including data |
 
 ## Core concepts in one line each
 
@@ -381,6 +502,14 @@ kubectl port-forward svc/rag-api 8000:80         # then use localhost:8000 as ab
 - **Liveness probe:** fails → container restarted. **Readiness probe:** fails → no traffic sent to that pod.
 - **Requests / limits:** reserved resources / hard ceiling (memory over limit → container killed).
 - **ConfigMap / Secret:** non-sensitive config / credentials, injected as env vars or files.
+- **StatefulSet + PVC:** pods with stable names (postgres-0) and their own volume, which outlives the pod.
+- **Headless Service:** DNS name that resolves straight to the pod IPs (no load balancing); lists only Ready pods.
+- **Job:** runs a pod to completion (retries up to `backoffLimit`); its pod template can't be changed afterwards.
+- **Init container:** runs to completion before the app container starts (here: wait for Postgres).
+- **Startup probe:** holds off liveness until the app has started once.
+- **PodDisruptionBudget:** limits how many pods voluntary evictions (drain, upgrades) may take down at once.
+- **NetworkPolicy:** pod-level firewall rules; only work if the network plugin enforces them.
+- **Kustomize:** builds the final YAML from a folder (namespace, image tags, generated ConfigMaps) without templates.
 
 ## Known limitations (good interview points)
 

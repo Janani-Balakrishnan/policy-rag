@@ -14,10 +14,15 @@ RUN python app/reranker_model.py "$RERANK_MODEL_DIR"
 ENV HF_HUB_OFFLINE=1
 
 COPY app ./app
+# Demo PDFs + manifest for the Kubernetes ingest Job (k8s/ingest/job.yaml). Fictional data,
+# including an onboarding form with FAKE personal data used to test redaction. Real documents
+# would come from object storage, not the image.
+COPY sample_docs ./sample_docs
 
-# Run as a non-root user
-RUN useradd --create-home appuser
-USER appuser
+# Run as a non-root user with a fixed NUMERIC id: Kubernetes' runAsNonRoot can only verify a
+# number (a user name could map to root inside the image).
+RUN useradd --uid 10001 --create-home appuser
+USER 10001
 
 EXPOSE 8000
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

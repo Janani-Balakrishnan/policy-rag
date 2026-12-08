@@ -125,13 +125,26 @@ async def _check_columns(conn) -> None:
                 "and re-ingest your documents.")
 
 
+# Key of the Postgres advisory lock that serialises schema setup. Any fixed 64-bit number
+# works; it only has to be the same in every process that runs init_schema.
+SCHEMA_LOCK_KEY = 7_317_001
+
+
 async def init_schema(engine: AsyncEngine) -> None:
-    """Enable pgvector and create missing tables and indexes. Safe to run on every start.
+    """Enable pgvector and create missing tables and indexes. Safe to run on every start,
+    and from several processes at once (two API pods, or a pod and the ingest Job).
+
+    "CREATE ... IF NOT EXISTS" alone is not safe when two run at the same moment: both see
+    the table missing, both create it, and the second fails on a unique constraint in the
+    system catalog. So the whole setup runs under a transaction-level advisory lock: the
+    second caller waits, then finds everything created. Postgres releases the lock at commit
+    or rollback, so a crashed process can't leave it held.
 
     Fails fast if existing tables don't match the code (missing columns, or a vector
     column built for a different EMBED_DIM).
     """
     async with engine.begin() as conn:
+        await conn.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": SCHEMA_LOCK_KEY})
         await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
         await conn.run_sync(Base.metadata.create_all)
         await _add_new_columns(conn)

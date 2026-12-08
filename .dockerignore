@@ -1,7 +1,22 @@
+# What `docker build` may NOT send to the build context. The Dockerfile only COPYs app/,
+# requirements.txt and sample_docs/, but anything in the context could be copied by mistake
+# later, so secrets and local data are excluded here as a second line of defence.
+
+# Secrets: never in an image
+.env
+.env.*
+!.env.example
+
+# Local tooling and caches
 .venv
 __pycache__
 .pytest_cache
 .git
+.claude
 
-.env
+# Eval data: cached model answers/judgments and results stay on this machine
+eval/cache/
+eval/results/
+
+# Downloaded models (the image downloads its own, pinned, at build time)
 models

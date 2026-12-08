@@ -1,0 +1,11 @@
+# PodDisruptionBudget: VOLUNTARY evictions (kubectl drain, node upgrades) must leave at
+# least 1 API pod running. It does not stop a crash, or a plain kubectl delete pod.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: rag-api
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: rag-api

@@ -1,12 +1,16 @@
-# Service: one stable address that load-balances across all ready rag-api pods.
+# Service: one stable address (rag-api, port 80) that load-balances across all READY
+# rag-api pods. Internal only; from this machine: kubectl port-forward svc/rag-api 8001:80.
 apiVersion: v1
 kind: Service
 metadata:
   name: rag-api
+  labels:
+    app: rag-api
 spec:
-  type: ClusterIP              # internal only; expose outside with an Ingress (or NodePort for local tests)
+  type: ClusterIP
   selector:
-    app: rag-api               # sends traffic to pods with this label
+    app: rag-api
   ports:
-    - port: 80                 # port other services call
-      targetPort: 8000         # port the container listens on
+    - name: http
+      port: 80
+      targetPort: http

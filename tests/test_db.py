@@ -241,3 +241,47 @@ def test_startup_fails_clearly_when_table_is_from_an_older_version(db_url):
             await s.execute(db.text("DROP SCHEMA legacy CASCADE"))
             await s.commit()
         run_with_session(db_url, cleanup)
+
+
+# ---------------------------------------------------------------- concurrent startup
+def test_schema_setup_waits_while_another_process_holds_the_lock(db_url):
+    """Two API pods start together: the second init_schema waits for the first's lock."""
+    async def scenario():
+        holder, starter = db.make_engine(db_url), db.make_engine(db_url)
+        try:
+            async with holder.begin() as conn:        # "the other pod", mid-setup
+                await conn.execute(db.text("SELECT pg_advisory_xact_lock(:k)"),
+                                   {"k": db.SCHEMA_LOCK_KEY})
+                task = asyncio.create_task(db.init_schema(starter))
+                await asyncio.sleep(0.5)
+                assert not task.done()                # blocked on the lock
+            # leaving the block commits, which releases the lock
+            await asyncio.wait_for(task, timeout=10)
+        finally:
+            await holder.dispose()
+            await starter.dispose()
+    asyncio.run(scenario())
+
+
+def test_concurrent_schema_setup_on_an_empty_database_all_succeed(db_url):
+    """Four processes create the schema at the same moment on an empty database: none fails,
+    and the tables exist. (Drops the TEST database's tables; the db_url fixture recreates
+    them for the next test.) Without the lock this fails on a duplicate catalog entry."""
+    async def drop(s):
+        await s.execute(db.text("DROP TABLE IF EXISTS chunks, documents CASCADE"))
+        await s.commit()
+    run_with_session(db_url, drop)
+
+    async def start_all():
+        engines = [db.make_engine(db_url) for _ in range(4)]
+        try:
+            await asyncio.gather(*(db.init_schema(e) for e in engines))
+        finally:
+            for e in engines:
+                await e.dispose()
+    asyncio.run(start_all())
+
+    async def tables(s):
+        return sorted((await s.execute(db.text(
+            "SELECT tablename FROM pg_tables WHERE schemaname = 'public'"))).scalars())
+    assert run_with_session(db_url, tables) == ["chunks", "documents"]

@@ -1,0 +1,27 @@
+# Only the API pods and the ingest Job may connect to Postgres (port 5432); every other
+# pod's traffic to it is denied.
+#
+# NOT ENFORCED ON THIS CLUSTER: Docker Desktop's Kubernetes has no network plugin that
+# implements NetworkPolicy (e.g. Calico or Cilium). The API server accepts this object, but
+# nothing applies it. It documents the intent, and it would work as-is on a cluster that
+# enforces policies (GKE, EKS with a policy engine, AKS, or kind/minikube with Calico).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: postgres-allow-app-only
+spec:
+  podSelector:
+    matchLabels:
+      app: postgres
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: rag-api
+        - podSelector:
+            matchLabels:
+              app: rag-ingest
+      ports:
+        - protocol: TCP
+          port: 5432

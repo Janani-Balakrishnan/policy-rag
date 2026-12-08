@@ -1,0 +1,12 @@
+# The ingest Job, applied on its own:  kubectl apply -k k8s/ingest/
+# Kept out of k8s/kustomization.yaml because a Job runs once and its pod template can't be
+# changed afterwards (a new image tag would be rejected); scripts/k8s-up.ps1 deletes the old
+# Job and creates a new one. Keep newTag in step with k8s/kustomization.yaml.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: policy-rag
+resources:
+  - job.yaml
+images:
+  - name: policy-rag-api
+    newTag: "0.7.2"

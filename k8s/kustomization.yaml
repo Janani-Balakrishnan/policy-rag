@@ -1,0 +1,29 @@
+# Everything the app needs on the cluster, applied with:  kubectl apply -k k8s/
+# (The ingest Job is separate, in k8s/ingest/: a Job runs once and can't be changed in
+#  place, so scripts/k8s-up.ps1 deletes and recreates it.)
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: policy-rag          # set on every resource below
+
+resources:
+  - namespace.yaml
+  - postgres.yaml
+  - deployment.yaml
+  - service.yaml
+  - pdb.yaml
+  - networkpolicy.yaml
+  # - hpa.yaml                 # INACTIVE: needs metrics-server, which Docker Desktop lacks
+
+# The API image tag lives here (and in k8s/ingest/kustomization.yaml). A rolling update
+# is: build the new tag, change newTag, kubectl apply -k k8s/.
+images:
+  - name: policy-rag-api
+    newTag: "0.7.2"
+
+configMapGenerator:
+  # Non-secret settings. The generator adds a hash of the content to the name
+  # (rag-config-<hash>), so changing a value here makes a new ConfigMap and rolls the pods.
+  - name: rag-config
+    envs:
+      - config.env

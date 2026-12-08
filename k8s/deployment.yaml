@@ -1,4 +1,6 @@
-# Deployment: keeps N copies (pods) of the RAG API running and replaces them on updates.
+# Deployment: keeps 2 copies (pods) of the RAG API running and replaces them one by one on
+# updates. Settings come from the ConfigMap rag-config (config.env), secrets from Secrets
+# made by scripts/k8s-secrets.ps1. The image tag is set in kustomization.yaml.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -6,85 +8,133 @@ metadata:
   labels:
     app: rag-api
 spec:
-  replicas: 2                      # start with 2 pods; the HPA changes this under load
+  replicas: 2
   selector:
     matchLabels:
-      app: rag-api                 # which pods this Deployment manages
+      app: rag-api
   strategy:
-    type: RollingUpdate            # replace pods one at a time -> no downtime on deploy
+    type: RollingUpdate
     rollingUpdate:
-      maxUnavailable: 0
-      maxSurge: 1
+      maxUnavailable: 0            # never fewer than 2 ready pods during an update...
+      maxSurge: 1                  # ...so a 3rd is started first, then an old one removed
   template:
     metadata:
       labels:
         app: rag-api
     spec:
+      # Long enough for a streamed answer to finish (ASK_DEADLINE_S=45) after SIGTERM.
+      terminationGracePeriodSeconds: 60
+      automountServiceAccountToken: false     # the app never calls the Kubernetes API
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001                      # the numeric user from the Dockerfile
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      # Wait until Postgres accepts TCP connections. Without this the API starts first, the
+      # headless Service has no DNS entry yet (it only lists READY pods), init_schema fails and
+      # the container restarts. Same image, so nothing extra to pull. (During initdb Postgres
+      # listens on its Unix socket only, so an open TCP port means the real server is up.)
+      initContainers:
+        - name: wait-for-postgres
+          image: policy-rag-api
+          imagePullPolicy: IfNotPresent
+          command:
+            - python
+            - -c
+            - |
+              import socket, sys, time
+              for _ in range(90):
+                  try:
+                      socket.create_connection(("postgres", 5432), timeout=2).close()
+                      sys.exit(0)
+                  except OSError as e:
+                      print("waiting for postgres:", type(e).__name__, flush=True)
+                      time.sleep(2)
+              sys.exit("postgres not reachable after ~3 minutes")
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {cpu: 100m, memory: 64Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
       containers:
         - name: rag-api
-          image: rag-demo:1.0      # local image (minikube/kind); in cloud: registry path
-          imagePullPolicy: IfNotPresent
+          image: policy-rag-api              # tag from kustomization.yaml (never "latest")
+          imagePullPolicy: IfNotPresent      # built locally; there is no registry to pull from
           ports:
             - containerPort: 8000
+              name: http
+          envFrom:
+            - configMapRef:
+                name: rag-config
           env:
+            # Libraries that cache files under ~/.cache (tldextract, used by Presidio) write
+            # to /tmp instead: the root filesystem, home included, is read-only.
+            - name: XDG_CACHE_HOME
+              value: /tmp/cache
             - name: GEMINI_API_KEY
-              valueFrom:
-                secretKeyRef:      # key comes from a Secret, never hard-coded
-                  name: rag-secrets
-                  key: gemini-api-key
-            # Not-found gate: rerank OR vector. Provisional: 32 golden questions (Step 5);
-            # the vector value sits in a 0.006 gap between answerable and unanswerable.
-            - name: RAG_MIN_RERANK_SCORE
-              value: "0.0"
-            - name: RAG_MIN_VECTOR_SIMILARITY
-              value: "0.674"
-            - name: RERANK_THREADS                 # = limits.cpu below; more would compete for it
-              value: "1"
-            - name: RERANK_CANDIDATES              # chunks the cross-encoder scores (Step 5 eval)
-              value: "15"
-            - name: CHAT_MODEL                     # chosen in the Step 5 eval: eval/report.md
-              value: "gemini-3.5-flash-lite"
-            - name: LLM_THINKING_LEVEL
-              value: "low"
-            - name: CHAT_FALLBACK_MODEL
-              value: "gemini-3.1-flash-lite"
-            - name: FALLBACK_THINKING_LEVEL        # empty = model default, as evaluated
-              value: ""
-            - name: LLM_FIRST_TOKEN_TIMEOUT_S      # main model: TTFT p95 2.0 s (eval/report.md)
-              value: "6"
-            - name: FALLBACK_FIRST_TOKEN_TIMEOUT_S # fallback: TTFT median 3.8 s
-              value: "15"
-            # LangSmith tracing (app/tracing.py). Without the key in the Secret it stays off.
-            - name: LANGSMITH_TRACING
-              value: "true"
+              valueFrom: {secretKeyRef: {name: rag-secrets, key: gemini-api-key}}
+            - name: DATABASE_URL               # contains the password, so it is a secret too
+              valueFrom: {secretKeyRef: {name: rag-secrets, key: database-url}}
             - name: LANGSMITH_API_KEY
               valueFrom:
                 secretKeyRef:
                   name: rag-secrets
                   key: langsmith-api-key
-                  optional: true             # no key -> tracing off, pod still starts
-            - name: LANGSMITH_PROJECT
-              value: "policy-rag-prod"
-            - name: LANGSMITH_SAMPLE_RATE      # trace 10% of requests
-              value: "0.1"
-            - name: TRACE_CONTENT              # metadata and timings only: no user text
-              value: "false"
+                  optional: true               # no key -> tracing off, pod still starts
           resources:
-            requests:              # what the scheduler reserves; HPA % is measured against this
-              cpu: "250m"
-              memory: "256Mi"
-            limits:                # hard ceiling; over memory limit -> container is killed
-              cpu: "1"
-              memory: "512Mi"
-          livenessProbe:           # "is it alive?" fails -> Kubernetes restarts the container
-            httpGet:
-              path: /healthz
-              port: 8000
-            initialDelaySeconds: 10
+            # Measured in a container: ~950 MB resident after spaCy en_core_web_lg (~650 MB)
+            # and the ONNX reranker (~140 MB) are loaded. Limit = ~1.6x that.
+            requests:
+              cpu: 250m
+              memory: 1Gi
+            limits:
+              cpu: "1"                         # RERANK_THREADS=1 matches this
+              memory: 1536Mi
+          # Startup: up to 24 x 5 s = 120 s to start answering /healthz. Liveness only begins
+          # after this succeeds, so a slow start is never killed as "dead".
+          startupProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 24
+          # Liveness: restart the container if the process stops answering for 60 s
+          # (4 x 15 s). Tolerant on purpose: /healthz passes the startup probe BEFORE the
+          # models finish loading (they load in the background), and while spaCy loads on a
+          # busy node a /healthz reply was measured taking over 3 s. A short timeout here
+          # would restart a healthy pod that is only busy.
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
             periodSeconds: 15
-          readinessProbe:          # "ready for traffic?" fails -> pod removed from the Service
-            httpGet:
-              path: /readyz
-              port: 8000
-            initialDelaySeconds: 5
-            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 4
+          # Readiness: in the Service only when the key is set, both models are loaded and
+          # the database answers. A Postgres outage therefore takes EVERY API pod out of the
+          # Service (fine here: nothing works without the database).
+          readinessProbe:
+            httpGet: {path: /readyz, port: http}
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 3
+          lifecycle:
+            # On delete, the pod is removed from the Service's endpoints while SIGTERM is sent;
+            # the two race. Waiting 5 s first lets kube-proxy stop sending new requests here
+            # before uvicorn stops accepting them, so a rolling update drops none.
+            preStop:
+              exec:
+                command: ["sleep", "5"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp                        # the only writable path the app needs
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
