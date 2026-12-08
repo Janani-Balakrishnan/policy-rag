@@ -66,3 +66,20 @@ def test_long_chunks_are_cut_to_the_model_limit(real_reranker):
 
 def test_empty_input_needs_no_model_call():
     assert rerank.rerank("anything", []) == []
+
+
+def test_threads_setting_reaches_onnx_runtime(real_reranker):
+    session_options = rerank.get_reranker().model.model.get_session_options()
+    assert session_options.intra_op_num_threads == rerank.THREADS == 1    # default
+
+
+def test_batches_of_8_give_the_same_scores_in_the_same_order(real_reranker):
+    """20 texts = batches of 8, 8, 4: scores must match one batch of 20, text for text."""
+    texts = [f"Policy {n}: employees get {n} days of casual leave per year." for n in range(20)]
+    texts[13] = "Laptops are refreshed every four years by IT support."
+    assert rerank.BATCH_SIZE == 8
+    batched = rerank.rerank("How many casual leave days?", texts)
+    one_batch = [float(s) for s in rerank.get_reranker().rerank(
+        "How many casual leave days?", texts, batch_size=64)]
+    assert batched == pytest.approx(one_batch, abs=1e-4)
+    assert min(batched) == batched[13]           # the unrelated text kept its position

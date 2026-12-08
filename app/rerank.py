@@ -24,6 +24,14 @@ MODEL_DIR = Path(os.getenv("RERANK_MODEL_DIR", "models/ms-marco-MiniLM-L-6-v2"))
 # (BERT position embeddings); longer input is cut from the end of the CHUNK, so the
 # question is always read whole. Lower values are faster but may cut off the answer.
 MAX_TOKENS = int(os.getenv("RERANK_MAX_TOKENS", "512"))
+# ONNX Runtime threads for one rerank call. Set it to the CPUs the container may use:
+# more threads than CPUs only compete for them. Left unset, ONNX Runtime picks its own
+# number, which was slower than 2 on a 2-CPU Docker Desktop VM (2,105 vs 1,648 ms for 20
+# pairs; 4 threads: 1,996 ms). Default 1 is safe anywhere; docker-compose sets 2.
+THREADS = int(os.getenv("RERANK_THREADS", "1"))
+# Pairs per model run. Each batch is padded to its longest pair, so smaller batches waste
+# less work on padding: 8 was ~140 ms faster than one batch of 20 with 2 threads.
+BATCH_SIZE = int(os.getenv("RERANK_BATCH_SIZE", "8"))
 
 _lock = threading.Lock()
 _model = None
@@ -39,7 +47,8 @@ def get_reranker():
                 if not reranker_model.is_complete(MODEL_DIR):    # local dev: fetch once
                     reranker_model.fetch(MODEL_DIR)
                 model = TextCrossEncoder(model_name=reranker_model.REPO,
-                                         specific_model_path=str(MODEL_DIR))
+                                         specific_model_path=str(MODEL_DIR),
+                                         threads=THREADS)
                 # Make the cut explicit instead of relying on fastembed's default.
                 # "longest_first" trims the longer text of the pair: the chunk.
                 model.model.tokenizer.enable_truncation(max_length=MAX_TOKENS,
@@ -56,7 +65,7 @@ def rerank(question: str, texts: List[str]) -> List[float]:
     """One score per text, in the same order. Blocking (CPU): call it in a worker thread."""
     if not texts:
         return []
-    return [float(s) for s in get_reranker().rerank(question, texts)]
+    return [float(s) for s in get_reranker().rerank(question, texts, batch_size=BATCH_SIZE)]
 
 
 def max_tokens() -> Optional[int]:

@@ -72,6 +72,14 @@ Other details:
   - when everything fails: 503 `{"detail": "The model is busy, please try again"}` with
     `Retry-After: 10`. A non-retryable Gemini error is a 503 without `Retry-After`.
   - the timing log line records every attempt, e.g. `llm_calls=main:503:1204ms,retry:200:850ms`.
+
+  > **Known budget problem.** With `LLM_TIMEOUT_S=30`, a slow main model can use the whole
+  > 45 s: main 30 s, then the retry gets what's left (~12 s). Measured live:
+  > `main:504:28269ms,retry:504:12311ms,fallback:200:1007ms`, so the fallback had about 1 s,
+  > and it only succeeded because it is fast. A main model that times out is rarely
+  > rescued by its own retry. To retune in Step 4, when streaming turns `LLM_TIMEOUT_S`
+  > into a time-to-first-token limit: a shorter per-attempt timeout, or time reserved for
+  > the fallback.
   - google-genai 3.x sends requests with `httpx2`, whose timeout errors are not `httpx`
     subclasses; both are recognised.
 - `/ask` always returns the top-k `scores`, and a `reason` (`below_threshold` or `model_not_found`) when not found
@@ -116,6 +124,11 @@ logged. The CLI ends with a table of redaction **counts** per type (never the va
   personal work addresses (firstname.lastname@company) must still be redacted.
   > **The name allow-list is specific to the fictional sample data.** For real documents,
   > replace it with your own escalation contacts, or empty it and keep only role mailboxes.
+- **Reranker speed:** `RERANK_THREADS` (default 1) should equal the CPUs the container may
+  use: docker-compose sets 2 (Docker Desktop's VM has 2), k8s sets 1 (its CPU limit).
+  Measured for 20 pairs on 2 CPUs: unset 2,105 ms, 1 thread 2,367, **2 threads 1,648**,
+  4 threads 1,996. Pairs go through in batches of `RERANK_BATCH_SIZE` (8): ~1,507 ms with
+  2 threads, because each batch is padded only to its own longest pair.
 - **Memory:** the spaCy model needs ~1 GB RAM, the reranker ~150 MB more; each loads in a few
   seconds, once per process. `/healthz` answers immediately; `/readyz` returns 503
   ("PII model loading" / "reranker model loading") until both are ready.
@@ -170,7 +183,7 @@ Tests need only the database container (they use a separate database, `policy_ra
 python -m venv .venv; .venv\Scripts\activate
 pip install -r requirements.txt
 docker compose up -d db
-python -m pytest -q                                    # 167 passed (DB tests skip if Postgres is down)
+python -m pytest -q                                    # 169 passed (DB tests skip if Postgres is down)
 ```
 
 To run the API outside Docker (e.g. with `--reload`), set the variables in your shell and use

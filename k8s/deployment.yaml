@@ -34,6 +34,8 @@ spec:
                   key: gemini-api-key
             - name: RAG_MIN_RERANK_SCORE           # provisional; calibrated in Step 5
               value: "0.0"
+            - name: RERANK_THREADS                 # = limits.cpu below; more would compete for it
+              value: "1"
           resources:
             requests:              # what the scheduler reserves; HPA % is measured against this
               cpu: "250m"

@@ -33,6 +33,8 @@ services:
     environment:
       # Inside the Compose network the database host is the service name "db".
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      # = the CPUs Docker Desktop's VM gives the container (2 here); see app/rerank.py
+      RERANK_THREADS: "2"
     ports:
       - "127.0.0.1:8000:8000"
     volumes:
