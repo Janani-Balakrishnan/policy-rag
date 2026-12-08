@@ -434,3 +434,15 @@ def test_unknown_thinking_level_stops_startup(db_url, monkeypatch):
     with pytest.raises(ValueError, match="LLM_THINKING_LEVEL"):
         with TestClient(rag.app):
             pass
+
+
+def test_streaming_skips_the_retry_for_a_long_quota_429(client, use_llm, leave_docs, caplog):
+    from tests.fakes import quota_exhausted
+    llm = use_llm(quota_exhausted("20142s"), REPLY)
+    caplog.set_level("INFO", logger="policy_rag.ask")
+    done = last(stream(client), "done")
+    assert llm.models == [rag.CHAT_MODEL, rag.CHAT_FALLBACK_MODEL]
+    assert done["model"] == rag.CHAT_FALLBACK_MODEL
+    assert re.fullmatch(r"main:429:\d+ms,retry:skipped_quota,fallback:200:\d+ms",
+                        done["llm_calls"])
+    assert "retry:skipped_quota" in ask_log(caplog)

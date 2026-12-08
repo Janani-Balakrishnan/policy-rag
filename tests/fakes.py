@@ -92,3 +92,17 @@ def bad_request():
     from google.genai import errors
     return errors.ClientError(
         400, {"error": {"code": 400, "message": "bad", "status": "INVALID_ARGUMENT"}})
+
+
+def quota_exhausted(retry_delay="20142s"):
+    """A 429 shaped like Google's real one: a daily free-tier quota, retry in ~5.6 h."""
+    from google.genai import errors
+    details = [{"@type": "type.googleapis.com/google.rpc.QuotaFailure",
+                "violations": [{"quotaId": "GenerateRequestsPerDayPerProjectPerModel-FreeTier",
+                                "quotaValue": "20"}]}]
+    if retry_delay is not None:
+        details.append({"@type": "type.googleapis.com/google.rpc.RetryInfo",
+                        "retryDelay": retry_delay})
+    return errors.ClientError(429, {"error": {"code": 429, "message": "quota exceeded",
+                                              "status": "RESOURCE_EXHAUSTED",
+                                              "details": details}})

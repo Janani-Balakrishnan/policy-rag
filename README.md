@@ -109,6 +109,10 @@ Other details:
   - the whole request is capped at `ASK_DEADLINE_S` (45): each attempt gets the time left
     minus 0.5 s, no attempt starts with under 1 s left, and the deadline also covers streaming;
   - `LLM_FALLBACK_RESERVE_S` (20): the retry only runs if the fallback still keeps 20 s after it;
+  - a 429 whose suggested delay (Google's `RetryInfo`, e.g. `retryDelay: "20142s"` for a used-up
+    daily quota) is longer than the time left skips the retry and goes straight to the
+    fallback; the log shows `retry:skipped_quota`. Without a deadline (the ingest CLI) it
+    still retries;
   - when everything fails: `/ask` returns 503 `{"detail": "The model is busy, please try
     again"}` with `Retry-After: 10`; `/ask/stream` sends an `error` event.
 
@@ -231,7 +235,7 @@ Tests need only the database container (they use a separate database, `policy_ra
 python -m venv .venv; .venv\Scripts\activate
 pip install -r requirements.txt
 docker compose up -d db
-python -m pytest -q                                    # 214 passed (DB tests skip if Postgres is down)
+python -m pytest -q                                    # 224 passed (DB tests skip if Postgres is down)
 ```
 
 To run the API outside Docker (e.g. with `--reload`), set the variables in your shell and use

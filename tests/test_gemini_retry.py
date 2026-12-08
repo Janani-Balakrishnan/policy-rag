@@ -5,6 +5,7 @@ No Gemini key and no network: the fake key below is never sent anywhere but 127.
 """
 
 import asyncio
+import re
 import socket
 import threading
 import time
@@ -261,3 +262,39 @@ def test_timeouts_from_the_sdks_http_library_are_recognised():
     assert gemini_retry.status_of(httpx2.ConnectTimeout("x")) == "timeout"
     assert gemini_retry.status_of(httpx.ReadTimeout("x")) == "timeout"
     assert not gemini_retry.is_retryable(httpx2.ConnectError("refused"))
+
+
+# ------------------------------------------------- 429 with Google's suggested delay
+@pytest.mark.parametrize("delay, expected", [("20142s", 20142.0), ("1.5s", 1.5),
+                                             (None, None), ("soon", None)])
+def test_suggested_delay_is_read_from_retry_info(delay, expected):
+    from tests.fakes import quota_exhausted
+    assert gemini_retry.suggested_delay_s(quota_exhausted(delay)) == expected
+    assert gemini_retry.suggested_delay_s(api_error(503)) is None
+
+
+def test_quota_429_that_outlasts_the_deadline_skips_the_retry():
+    from tests.fakes import quota_exhausted
+    call, budget, sleeps = FakeCall(quota_exhausted("20142s"), "from fallback"), Budget(45), []
+    assert run(call, budget, sleeps=sleeps) == "from fallback"
+    assert [m for m, _ in call.calls] == ["main-model", "fallback-model"]
+    assert sleeps == []                                    # no pointless backoff either
+    assert re.fullmatch(r"main:429:\d+ms,retry:skipped_quota,fallback:200:\d+ms",
+                        budget.describe("llm"))
+
+
+def test_quota_429_without_a_fallback_ends_as_model_busy():
+    from tests.fakes import quota_exhausted
+    call, budget = FakeCall(quota_exhausted("20142s")), Budget(45)
+    with pytest.raises(ModelBusy):
+        run(call, budget, fallback=None)
+    assert len(call.calls) == 1
+
+
+@pytest.mark.parametrize("delay, deadline", [("2s", 45), (None, 45), ("20142s", None)])
+def test_a_429_still_gets_its_retry_when_waiting_could_help(delay, deadline):
+    """Short suggested delay, no RetryInfo at all, or no deadline (the ingest CLI)."""
+    from tests.fakes import quota_exhausted
+    call = FakeCall(quota_exhausted(delay), "answer")
+    assert run(call, Budget(deadline)) == "answer"
+    assert [m for m, _ in call.calls] == ["main-model", "main-model"]
