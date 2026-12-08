@@ -13,6 +13,7 @@ Flow:
                    and replaced by the fixed reply (app/answer.py, app/prompting.py)
   POST /ask     -> the same pipeline, read to the end and returned as one JSON object
   GET  /        -> demo page (app/static), served with a strict Content-Security-Policy
+  POST /feedback -> thumbs up/down for a traced answer, sent to LangSmith (app/tracing.py)
   POST /search  -> DEBUG ONLY (ENABLE_SEARCH_ENDPOINT=true): the same retrieval, every score,
                    no LLM call
   GET  /healthz -> liveness probe   (process is alive; never waits for anything)
@@ -20,6 +21,7 @@ Flow:
 
 Roles come from the X-User-Role header: a STAND-IN for real authentication (app/roles.py).
 Documents and chunks live in PostgreSQL (app/db.py); retrieval is in app/retrieval.py.
+Optional LangSmith tracing, redacted and sampled: app/tracing.py.
 """
 
 import asyncio
@@ -28,6 +30,9 @@ import json
 import logging
 import math
 import os
+import time
+import uuid
+from typing import Literal
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import AsyncIterator, Dict, List, Optional, Tuple
@@ -43,7 +48,8 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.datastructures import MutableHeaders
 
-from app import answer, db, embedding_rules, gemini_retry, pii, rerank, retrieval, roles
+from app import (answer, db, embedding_rules, gemini_retry, pii, prompting, rerank, retrieval,
+                 roles, tracing)
 from app.answer import AskTrace, Prepared
 from app.gemini_retry import Budget, ModelBusy
 from app.prompting import NOT_FOUND_MESSAGE, NOT_FOUND_TOKEN  # noqa: F401  (re-exported)
@@ -98,6 +104,7 @@ async def lifespan(app: FastAPI):
     embedding_rules.current()                   # unknown EMBED_MODEL -> clear error, no start
     thinking_config()                           # unknown LLM_THINKING_LEVEL -> same
     thinking_config(FALLBACK_THINKING_LEVEL, "FALLBACK_THINKING_LEVEL")
+    await asyncio.to_thread(tracing.warm_up)    # import the SDK now, not on the first request
     engine = db.make_engine(os.environ["DATABASE_URL"])
     await db.init_schema(engine)
     app.state.engine = engine
@@ -108,6 +115,9 @@ async def lifespan(app: FastAPI):
     app.state.pii_loading, app.state.rerank_loading = pii_loading, rerank_loading
     yield
     await asyncio.wait([pii_loading, rerank_loading])   # a thread can't be cancelled; let it end
+    # Send the last traces before the pod goes away (rolling deploy). Capped at
+    # tracing.FLUSH_TIMEOUT_S (5 s), so a slow LangSmith can't hold up shutdown.
+    await asyncio.to_thread(tracing.flush)
     await engine.dispose()
 
 
@@ -345,6 +355,11 @@ async def ingest(req: IngestRequest, session: AsyncSession = Depends(get_session
 
 
 # ---------------------------------------------------------------- retrieval + roles
+def caller_role(x_user_role: str = Header(default=roles.DEFAULT_ROLE)) -> str:
+    """The role name, for the trace (caller_tags has already rejected unknown roles)."""
+    return x_user_role
+
+
 def caller_tags(x_user_role: str = Header(default=roles.DEFAULT_ROLE)) -> Tuple[str, ...]:
     """The document tags the caller may read, from the X-User-Role header (default "all").
     A STAND-IN for real authentication: see app/roles.py."""
@@ -354,6 +369,8 @@ def caller_tags(x_user_role: str = Header(default=roles.DEFAULT_ROLE)) -> Tuple[
         raise HTTPException(status_code=400, detail=str(e))
 
 
+@tracing.traced("embed_question", "embedding",
+                outputs=lambda vector, content: {"dimensions": len(vector)})
 def embed_query(question: str, budget: Optional[Budget] = None) -> np.ndarray:
     """The question as the embedding model wants it (prefixed for gemini-embedding-2)."""
     return embed([embedding_rules.current().query(question)], "RETRIEVAL_QUERY", budget)[0]
@@ -363,12 +380,19 @@ def rerank_scores(question: str, texts: List[str]) -> List[float]:
     return rerank.rerank(question, texts)
 
 
+@tracing.traced("rerank", "chain", inputs=lambda args: {"candidates": len(args["texts"])},
+                outputs=lambda scores, content: {"scores": [round(s, 3) for s in scores]})
+def traced_rerank(question: str, texts: List[str]) -> List[float]:
+    """The rerank span. rerank_scores is looked up when called, so tests can replace it."""
+    return rerank_scores(question, texts)
+
+
 async def run_retrieval(session: AsyncSession, question: str, tags: Tuple[str, ...],
                         budget: Budget) -> retrieval.Retrieval:
     # embed_query / rerank_scores are looked up when called, so tests can replace them.
     return await retrieval.retrieve(session, question, tags,
                                     embed_query=lambda q: embed_query(q, budget),
-                                    rerank=lambda q, t: rerank_scores(q, t))
+                                    rerank=traced_rerank)
 
 
 async def prepare_answer(question: str, session: AsyncSession, tags: Tuple[str, ...],
@@ -385,9 +409,76 @@ def answer_events(question: str, prepared: Prepared, budget: Budget, trace: AskT
         model=CHAT_MODEL, fallback_model=CHAT_FALLBACK_MODEL or None)
 
 
+# ---------------------------------------------------------------- tracing (app/tracing.py)
+def start_trace(endpoint: str, role: str) -> Optional[tracing.RequestTrace]:
+    return tracing.start_request(endpoint, {
+        "role": role, "prompt_version": prompting.PROMPT_VERSION,
+        "thinking_level": LLM_THINKING_LEVEL or "default",
+        "fallback_thinking_level": FALLBACK_THINKING_LEVEL or "default"})
+
+
+def error_reason(e: BaseException) -> str:
+    """Why a request failed, for the trace: a kind and a status, never an error message."""
+    if isinstance(e, (TimeoutError, ModelBusy)):
+        return "busy: deadline" if isinstance(e, TimeoutError) else "busy: model unavailable"
+    return f"failed: {gemini_retry.status_of(e)}"
+
+
+def finish_trace(rt: Optional[tracing.RequestTrace], question: str, trace: AskTrace,
+                 budget: Budget, outcome: Dict) -> None:
+    """End the request's root run with everything known by now. outcome holds "done" (the
+    done event) or "error" (the reason). Never raises: tracing can't break a request."""
+    if rt is None:
+        return
+    try:
+        done = outcome.get("done") or {}
+        error = outcome.get("error")
+        if error is None and trace.stream not in ("ok", "not_found", "-"):
+            error = trace.stream                         # e.g. client_disconnected
+        found = bool(done) and done.get("reason") is None
+        metadata = {
+            "model": trace.model, "gate": trace.gate, "stream": trace.stream,
+            "reason": done.get("reason"), "grounded": done.get("grounded"),
+            "citations": len(done.get("citations") or []),
+            "invalid_citations": trace.invalid_citations,
+            "candidates": trace.candidates, "passed": trace.passed,
+            "tokens_sent": trace.tokens_sent, "timings_ms": dict(trace.timings_ms),
+            "llm_calls": budget.describe("llm"), "embed_calls": budget.describe("embed")}
+        tags = [f"model:{trace.model or 'none'}", f"prompt:{prompting.PROMPT_VERSION}",
+                f"gate:{trace.gate}"]
+        now = time.monotonic()
+        attempts = [tracing.LlmAttempt(
+            a.label, a.model, a.status,
+            a.ms if a.status != "running" else round((now - a.started) * 1000, 1),
+            a.started_at) for a in budget.attempts if a.stage == "llm"]
+        t = trace.timings_ms
+        stream_ms = (t["llm"] - t["llm_first_token"]
+                     if "llm" in t and "llm_first_token" in t else None)
+        tracing.finish_request(rt, question=question,
+                               answer=done.get("answer") if found else None,
+                               metadata=metadata, tags=tags, attempts=attempts,
+                               stream_ms=stream_ms, error=error)
+    except Exception as e:                               # noqa: BLE001
+        tracing._warn_once("finish", e)
+
+
+async def traced_events(question: str, prepared: Prepared, budget: Budget, trace: AskTrace,
+                        rt: Optional[tracing.RequestTrace], outcome: Dict):
+    """answer_events, with the run id added to `done` (null when not traced) and the
+    outcome noted for finish_trace."""
+    async for event, data in answer_events(question, prepared, budget, trace):
+        if event == "done":
+            data = {**data, "run_id": rt.run_id if rt else None}
+            outcome["done"] = data
+        elif event == "error":
+            outcome["error"] = f"{trace.stream}: {data['message']}"   # fixed messages only
+        yield event, data
+
+
 @app.post("/ask/stream")
 async def ask_stream(req: AskRequest, session: AsyncSession = Depends(get_session),
-                     tags: Tuple[str, ...] = Depends(caller_tags)):
+                     tags: Tuple[str, ...] = Depends(caller_tags),
+                     role: str = Depends(caller_role)):
     """Server-Sent Events: sources, token..., then done or error (see app/answer.py).
 
     Retrieval runs BEFORE the response starts, so its failures are still a plain 503 with
@@ -397,21 +488,26 @@ async def ask_stream(req: AskRequest, session: AsyncSession = Depends(get_sessio
     """
     budget = Budget(gemini_retry.ASK_DEADLINE_S)
     trace = AskTrace()
+    rt = start_trace("ask_stream", role)
+    outcome: Dict = {}
     try:
         async with asyncio.timeout(budget.deadline_s):
             prepared = await prepare_answer(req.question, session, tags, budget, trace)
     except BaseException as e:
         answer.log_trace(trace, budget, "ask_stream")
+        finish_trace(rt, req.question, trace, budget, {"error": error_reason(e)})
         if isinstance(e, TimeoutError):
             raise ModelBusy("ask deadline", budget.attempts) from None
         raise
 
     async def sse() -> AsyncIterator[bytes]:
         try:
-            async for event, data in answer_events(req.question, prepared, budget, trace):
+            async for event, data in traced_events(req.question, prepared, budget, trace,
+                                                   rt, outcome):
                 yield format_sse_event(data_str=json.dumps(data), event=event)
         finally:
             answer.log_trace(trace, budget, "ask_stream")
+            finish_trace(rt, req.question, trace, budget, outcome)
 
     # no-cache + X-Accel-Buffering: proxies (nginx) must pass each event on at once.
     return EventSourceResponse(sse(), headers={"Cache-Control": "no-cache",
@@ -420,19 +516,26 @@ async def ask_stream(req: AskRequest, session: AsyncSession = Depends(get_sessio
 
 @app.post("/ask")
 async def ask(req: AskRequest, session: AsyncSession = Depends(get_session),
-              tags: Tuple[str, ...] = Depends(caller_tags)):
+              tags: Tuple[str, ...] = Depends(caller_tags), role: str = Depends(caller_role)):
     """The same pipeline as /ask/stream, read to the end: the answer is identical."""
     budget = Budget(gemini_retry.ASK_DEADLINE_S)
     trace = AskTrace()
+    rt = start_trace("ask", role)
+    outcome: Dict = {}
     try:
         # The hard cap; each Gemini attempt is already cut to the time left.
         async with asyncio.timeout(budget.deadline_s):
             prepared = await prepare_answer(req.question, session, tags, budget, trace)
-            events = [e async for e in answer_events(req.question, prepared, budget, trace)]
-    except TimeoutError:
-        raise ModelBusy("ask deadline", budget.attempts) from None
-    finally:                     # logged on every outcome, including a 503
+            events = [e async for e in traced_events(req.question, prepared, budget, trace,
+                                                     rt, outcome)]
+    except BaseException as e:
+        outcome.setdefault("error", error_reason(e))
+        if isinstance(e, TimeoutError):
+            raise ModelBusy("ask deadline", budget.attempts) from None
+        raise
+    finally:                     # logged and traced on every outcome, including a 503
         answer.log_trace(trace, budget, "ask")
+        finish_trace(rt, req.question, trace, budget, outcome)
     return json_answer(events, prepared)
 
 
@@ -453,7 +556,30 @@ def json_answer(events: List[Tuple[str, Dict]], prepared: Prepared):
         "reason": data["reason"],
         "gate": data["gate"],                # which side of the not-found gate decided
         "model": data["model"],
+        "run_id": data["run_id"],            # LangSmith run, for POST /feedback (or null)
     }
+
+
+# ---------------------------------------------------------------- feedback
+def require_tracing() -> None:
+    """/feedback only exists when tracing is on: 404 otherwise, before the body is read."""
+    if not tracing.ENABLED:
+        raise HTTPException(status_code=404, detail="Not Found")
+
+
+class FeedbackRequest(BaseModel):
+    run_id: uuid.UUID                     # the run_id from the done event / the /ask JSON
+    score: Literal[0, 1]                  # 1 = thumbs up, 0 = thumbs down
+    comment: Optional[str] = Field(default=None, max_length=500)
+
+
+@app.post("/feedback", status_code=202, dependencies=[Depends(require_tracing)])
+def feedback(req: FeedbackRequest):
+    """Queued for LangSmith; 202 = accepted, not yet delivered. Any well-formed run id is
+    accepted: they are random, only shown to the person who asked, and with several
+    replicas a list of issued ids would live on a different pod."""
+    tracing.send_feedback(str(req.run_id), req.score, req.comment)
+    return {"status": "accepted"}
 
 
 @app.get("/", include_in_schema=False)

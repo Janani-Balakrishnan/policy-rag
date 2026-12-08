@@ -17,6 +17,7 @@ import re
 import sys
 from collections import Counter
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
@@ -24,7 +25,7 @@ import numpy as np
 from pypdf import PdfReader
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app import db, embedding_rules, pii
+from app import db, embedding_rules, pii, tracing
 
 log = logging.getLogger(__name__)
 
@@ -197,11 +198,21 @@ async def ingest_directory(sessionmaker: async_sessionmaker, directory: Path,
     for name in sorted(manifest):
         path = directory / name
         data = path.read_bytes()
-        async with sessionmaker() as session:
-            reports.append(await ingest_document(
-                session, filename=name, pages=extract_pages(path),
-                content_hash=sha256_hex(data), allowed_roles=manifest[name],
-                embed_fn=embed_fn, force=force))
+        started = datetime.now(timezone.utc)
+        try:
+            async with sessionmaker() as session:
+                report = await ingest_document(
+                    session, filename=name, pages=extract_pages(path),
+                    content_hash=sha256_hex(data), allowed_roles=manifest[name],
+                    embed_fn=embed_fn, force=force)
+        except Exception as e:
+            tracing.record_ingest(name, started, status="failed", pages=0, chunks=0,
+                                  redactions={}, error=type(e).__name__)
+            raise
+        tracing.record_ingest(name, started, status=report.status, pages=report.pages,
+                              chunks=report.chunks, redactions=dict(report.redactions),
+                              error=None)
+        reports.append(report)
     # Read back what is actually stored, in a fresh session, so the check sees committed rows.
     async with sessionmaker() as session:
         stored = await db.count_chunks_by_filename(session, [r.filename for r in reports])
@@ -259,7 +270,10 @@ def main(argv=None) -> int:
     except ValueError as e:                             # ManifestError is a ValueError too
         print(f"error: {e}", file=sys.stderr)
         return 1
-    reports = asyncio.run(_main_async(args.directory, args.force))
+    try:
+        reports = asyncio.run(_main_async(args.directory, args.force))
+    finally:
+        tracing.flush()                                 # at most 5 s; no-op if tracing is off
     print()
     print(format_report(reports))
     mismatches = count_mismatches(reports)

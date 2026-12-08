@@ -32,3 +32,5 @@ button:disabled { opacity: 0.6; cursor: default; }
 .sources li.highlight { background: var(--hl); }
 .sources .sid { font-weight: 700; margin-right: 8px; }
 .sources .page { color: var(--muted); }
+.feedback { display: flex; gap: 8px; align-items: center; margin-top: 16px; color: var(--muted); font-size: 0.9rem; }
+.feedback .thumb { background: transparent; color: inherit; border-color: var(--line); padding: 4px 10px; }

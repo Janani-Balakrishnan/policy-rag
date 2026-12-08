@@ -27,6 +27,7 @@ import os
 import random
 import time
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from typing import AsyncIterator, Awaitable, Callable, List, Optional, Tuple, TypeVar
 
 from google.genai import errors as genai_errors
@@ -97,6 +98,9 @@ class Attempt:
     status: str = "running"   # then "200", "503", "timeout", ...
     ms: float = 0.0
     started: float = field(default_factory=time.monotonic)
+    model: Optional[str] = None
+    # Wall-clock start, for the LangSmith attempt spans (app/tracing.py).
+    started_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
 
     def finish(self, status: str) -> None:
         self.status = status
@@ -263,7 +267,7 @@ async def open_stream_with_retry(
         if time_left < MIN_ATTEMPT_S:
             break
 
-        attempt = Attempt("llm", label)
+        attempt = Attempt("llm", label, model=use_model)
         budget.attempts.append(attempt)
         chunks = None
         try:

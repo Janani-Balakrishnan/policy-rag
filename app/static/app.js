@@ -7,7 +7,7 @@
 const $ = (id) => document.getElementById(id);
 const CITATION = /\[\s*[Ss]\d+(?:\s*[,;]\s*[Ss]\d+)*\s*\]/g;
 
-let state = null;   // { sources: Map(id -> source), text: "", gotDone: false }
+let state = null;   // { sources: Map(id -> source), text: "", gotDone: false, runId: null }
 
 $("ask-form").addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -35,7 +35,7 @@ $("ask-form").addEventListener("submit", async (event) => {
 });
 
 function reset() {
-  state = { sources: new Map(), text: "", gotDone: false, gotError: false };
+  state = { sources: new Map(), text: "", gotDone: false, gotError: false, runId: null };
   $("answer").textContent = "";
   $("answer").classList.remove("interrupted");
   $("status").hidden = true;
@@ -43,6 +43,9 @@ function reset() {
   $("sources").textContent = "";
   $("sources-section").hidden = true;
   $("meta").textContent = "";
+  $("feedback").hidden = true;
+  $("feedback-status").textContent = "";
+  $("thumbs-up").disabled = $("thumbs-down").disabled = false;
 }
 
 async function errorText(response) {
@@ -96,6 +99,9 @@ function handleEvent(name, data) {
       t.llm_first_token && `first token ${Math.round(t.llm_first_token)} ms`,
       t.llm && `answer ${Math.round(t.llm)} ms`,
     ].filter(Boolean).join(" · ");
+    // Only traced answers have a run id (tracing on and this request sampled).
+    state.runId = data.run_id || null;
+    $("feedback").hidden = !state.runId;
   } else if (name === "error") {
     state.gotError = true;
     if (state.text) interrupted(data.message);
@@ -170,6 +176,26 @@ function markCited(citations) {
 function interrupted(message) {
   $("answer").classList.add("interrupted");
   showStatus(`Answer interrupted: ${message}`);
+}
+
+// Thumbs up/down for the traced answer, sent to POST /feedback (then on to LangSmith).
+$("thumbs-up").addEventListener("click", () => sendFeedback(1));
+$("thumbs-down").addEventListener("click", () => sendFeedback(0));
+
+async function sendFeedback(score) {
+  if (!state || !state.runId) return;
+  $("thumbs-up").disabled = $("thumbs-down").disabled = true;
+  try {
+    const response = await fetch("/feedback", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ run_id: state.runId, score }),
+    });
+    $("feedback-status").textContent = response.ok ? "Thanks for the feedback."
+                                                   : "Feedback could not be sent.";
+  } catch (_) {
+    $("feedback-status").textContent = "Feedback could not be sent.";
+  }
 }
 
 function showStatus(message) {

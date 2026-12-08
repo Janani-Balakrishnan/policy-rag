@@ -106,3 +106,52 @@ def quota_exhausted(retry_delay="20142s"):
     return errors.ClientError(429, {"error": {"code": 429, "message": "quota exceeded",
                                               "status": "RESOURCE_EXHAUSTED",
                                               "details": details}})
+
+
+class FakeTracingClient:
+    """Stands in for langsmith.Client in app/tracing.py: records every call, sends nothing.
+    delay_s makes each call slow; fail makes each call raise."""
+
+    def __init__(self, delay_s: float = 0.0, fail: bool = False):
+        self.calls = []                    # (method, kwargs) in order
+        self.delay_s, self.fail = delay_s, fail
+        self.flushed = 0
+
+    def _record(self, method, kwargs):
+        import time
+        if self.delay_s:
+            time.sleep(self.delay_s)
+        if self.fail:
+            raise RuntimeError("tracing backend down")
+        self.calls.append((method, kwargs))
+
+    def create_run(self, **kwargs):
+        self._record("create_run", kwargs)
+
+    def update_run(self, **kwargs):
+        self._record("update_run", kwargs)
+
+    def create_feedback(self, **kwargs):
+        self._record("create_feedback", kwargs)
+
+    def flush(self):
+        import time
+        if self.delay_s:
+            time.sleep(self.delay_s)
+        self.flushed += 1
+
+    def runs(self):
+        """id -> the run as LangSmith would see it: create_run, then each update_run on top."""
+        runs = {}
+        for method, kw in self.calls:
+            if method == "create_run":
+                runs[str(kw["id"])] = dict(kw)
+            elif method == "update_run":
+                run = runs.setdefault(str(kw["run_id"]), {})
+                run.update({k: v for k, v in kw.items() if v is not None})
+        return runs
+
+    def everything(self) -> str:
+        """Every payload as one string, to check what must never be in it."""
+        import json
+        return json.dumps(self.calls, default=str, ensure_ascii=False)

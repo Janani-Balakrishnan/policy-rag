@@ -22,6 +22,8 @@ from sqlalchemy.ext.asyncio import (AsyncEngine, AsyncSession, async_sessionmake
                                     create_async_engine)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
+from app import tracing
+
 EMBED_DIM = int(os.getenv("EMBED_DIM", "768"))
 
 # Keyword-search text of a chunk. 'english' stems words (leaves -> leav) and drops stop
@@ -230,6 +232,25 @@ def keyword_search_statement(websearch: str, k: int, tags: Sequence[str]) -> Sel
             .limit(k))
 
 
+def _search_inputs(args: Dict) -> Dict:
+    """Span inputs of a search: k and the role tags. Never the query (it is the question)."""
+    return {"k": args.get("k"), "role_tags": list(args.get("tags") or [])}
+
+
+def _hits_output(hits: List["Hit"], content: bool) -> Dict:
+    """Span outputs: file, page and score of each hit; the (redacted) chunk text only with
+    TRACE_CONTENT."""
+    docs = []
+    for h in hits:
+        doc = {"metadata": {"filename": h.filename, "page": h.page,
+                            "score": round(h.score, 4), "chunk_id": h.chunk_id}}
+        if content:
+            doc["page_content"] = h.content
+        docs.append(doc)
+    return {"documents": docs}
+
+
+@tracing.traced("vector_search", "retriever", inputs=_search_inputs, outputs=_hits_output)
 async def vector_search(session: AsyncSession, query: np.ndarray, k: int,
                         tags: Sequence[str]) -> List[Hit]:
     """Best first. HNSW is approximate: a true nearest chunk can occasionally be missed,
@@ -238,6 +259,7 @@ async def vector_search(session: AsyncSession, query: np.ndarray, k: int,
     return [Hit(c, f, p, float(sc), i) for c, f, p, sc, i in rows]
 
 
+@tracing.traced("keyword_search", "retriever", inputs=_search_inputs, outputs=_hits_output)
 async def keyword_search(session: AsyncSession, websearch: str, k: int,
                          tags: Sequence[str]) -> List[Hit]:
     """Best first; empty when the query has no searchable words."""

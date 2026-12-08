@@ -50,6 +50,21 @@ spec:
               value: "gemini-3.1-flash-lite"
             - name: FALLBACK_THINKING_LEVEL        # empty = model default, as evaluated
               value: ""
+            # LangSmith tracing (app/tracing.py). Without the key in the Secret it stays off.
+            - name: LANGSMITH_TRACING
+              value: "true"
+            - name: LANGSMITH_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: rag-secrets
+                  key: langsmith-api-key
+                  optional: true             # no key -> tracing off, pod still starts
+            - name: LANGSMITH_PROJECT
+              value: "policy-rag-prod"
+            - name: LANGSMITH_SAMPLE_RATE      # trace 10% of requests
+              value: "0.1"
+            - name: TRACE_CONTENT              # metadata and timings only: no user text
+              value: "false"
           resources:
             requests:              # what the scheduler reserves; HPA % is measured against this
               cpu: "250m"

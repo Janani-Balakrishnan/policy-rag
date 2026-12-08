@@ -5,6 +5,7 @@ Sources are numbered S1..Sn in the order they are sent to the model (best rerank
 first), and that same numbering is used in the prompt, the `sources` event and the citations.
 """
 
+import hashlib
 import html
 import re
 from typing import Dict, List, Sequence, Tuple
@@ -27,6 +28,10 @@ Rules:
 5. Placeholders in angle brackets such as <PAN>, <PERSON>, <AADHAAR> or <PHONE_NUMBER> mean the
    value was removed for privacy. Never present a placeholder as an answer or as a value;
    say that this information is not available instead."""
+
+# A short hash of the rules: eval run files and LangSmith traces are labelled with it, so
+# results from different prompt versions are never mixed (same value as eval/generate.py).
+PROMPT_VERSION = hashlib.sha256(RULES.encode("utf-8")).hexdigest()[:8]
 
 # Our own delimiter tags. A chunk (or the question) that contains one could close its block
 # early and put text outside it, where the model might read it as instructions.

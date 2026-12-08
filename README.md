@@ -44,7 +44,7 @@ Includes Docker Compose for local runs and Kubernetes manifests (Deployment with
    |---|---|
    | `sources` | `[{id, filename, page}]` sent to the model, before any text (`[]` on not-found) |
    | `token` | `{"text": "..."}` |
-   | `done` | `answer`, `grounded`, `reason`, `gate`, `citations`, `model`, `timings_ms`, `llm_calls` |
+   | `done` | `answer`, `grounded`, `reason`, `gate`, `citations`, `model`, `timings_ms`, `llm_calls`, `run_id` (LangSmith, or null) |
    | `error` | `{"message", "retryable", "partial"}`: short and safe, never a stack trace |
 
    - **NOT_FOUND is never shown:** the start of the answer is held back while it could still be
@@ -155,6 +155,53 @@ also see `rerank_score`, `top_vector_similarity` and `gate` for any single quest
 the Docker build does this, and the container runs with `HF_HUB_OFFLINE=1`. Locally the model
 is fetched once into `models/` (gitignored).
 
+## Tracing (LangSmith)
+
+Optional. With `LANGSMITH_TRACING=true` and `LANGSMITH_API_KEY` set, each sampled `/ask` or
+`/ask/stream` request becomes one trace: a root run with child spans `embed_question`,
+`keyword_search`, `vector_search`, `rerank`, `gate`, one `llm:main` / `llm:retry` /
+`llm:fallback` span per Gemini attempt (model and status), and `stream`. Each ingestion CLI
+run sends one trace per document. Code: `app/tracing.py`.
+
+| Setting | Local (`.env.example`) | Kubernetes |
+|---|---|---|
+| `LANGSMITH_PROJECT` | `policy-rag-local` | `policy-rag-prod` |
+| `LANGSMITH_SAMPLE_RATE` (share of requests traced) | 1.0 | 0.1 |
+| `TRACE_CONTENT` | true | false |
+
+**What is sent:**
+- **Always:** role, model, gate decision, not-found reason, grounded, citation counts, scores,
+  stage timings, the attempt log (e.g. `main:503:1204ms,fallback:200:850ms`), prompt version,
+  source filenames and pages, ingestion counts.
+- **Root run tags,** for filtering in the UI: `model:…`, `prompt:…` and `gate:…`.
+- **Only with `TRACE_CONTENT=true`:**
+  - the question and the answer, both after the same Presidio redaction as the documents
+  - the chunk text, which was already redacted at ingestion
+  - With `TRACE_CONTENT=false` a trace carries metadata and timings only.
+
+**What is never sent:** API keys, request headers and the database URL. Span inputs are
+built explicitly, never captured from function arguments. The SDK itself adds runtime info
+and `LANGSMITH_*` environment variables whose names don't contain key, secret, token or
+password; a test checks that filter. Errors are recorded as the exception type only, because
+a database error's message carries the query.
+
+**Never in the way of a request:**
+- Every LangSmith call, and the redaction, runs on one background thread behind a bounded
+  queue. A slow or failing LangSmith can't delay or break an answer; its errors are logged
+  once per kind.
+- A request that ends in a 503, a timeout or an error event still closes its trace, with
+  error status and the reason.
+- On shutdown, pending traces are flushed for at most 5 s.
+
+**Feedback:** when a request is traced, its `done` event and the `/ask` JSON carry a
+`run_id`, and the demo page shows 👍/👎. `POST /feedback` (`run_id`, `score` 1 or 0,
+optional `comment`, redacted) sends it to LangSmith. When tracing is off, `/feedback`
+returns 404.
+
+**So far only the fictional sample documents and test questions have been traced.** Before
+tracing real users: keep `TRACE_CONTENT=false` unless people have been told, and check
+LangSmith's data region and retention.
+
 ## PDF ingestion and PII redaction
 
 ```powershell
@@ -208,6 +255,7 @@ app/rerank.py         cross-encoder reranker (fastembed), loaded once
 app/reranker_model.py pinned reranker files: commit + sha256, fetched at build time
 app/roles.py          role -> visible document tags (X-User-Role stand-in for auth)
 app/gemini_retry.py   Gemini timeouts, one retry, fallback model, deadline, stream opening
+app/tracing.py        LangSmith tracing: sampled, redacted, queued off the request path
 app/pii_allowlist.json  text that must survive redaction (config, not code)
 sample_docs/          fictional policy PDFs + manifest.json (filename -> allowed_roles)
 tests/conftest.py     test database setup (real Postgres, database `policy_rag_test`)
@@ -222,6 +270,7 @@ tests/test_retrieval.py  keyword query, RRF, role filtering in both searches, co
 tests/test_rerank.py     pinned-model checks + a smoke test with the real model
 tests/test_gemini_retry.py  retry policy with fakes + the real SDK against a server that hangs
 tests/test_ingest.py  extraction, chunking, manifest and full-pipeline tests on the sample PDFs
+tests/test_tracing.py LangSmith traces with a fake client: tree, redaction, failures, shutdown
 docker-compose.yml    PostgreSQL 16 + pgvector, and the API
 db/init/              SQL run once when the database volume is created
 .env.example          every setting, no real values
@@ -292,6 +341,7 @@ eval $(minikube docker-env)                      # build the image inside miniku
 docker build -t rag-demo:1.0 .
 
 kubectl create secret generic rag-secrets --from-literal=gemini-api-key=$GEMINI_API_KEY
+# optional, for tracing: add --from-literal=langsmith-api-key=$LANGSMITH_API_KEY
 kubectl apply -f k8s/
 
 kubectl get pods -w                              # wait for 2/2 Running and READY 1/1

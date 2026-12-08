@@ -19,7 +19,7 @@ import time
 from dataclasses import dataclass, field
 from typing import AsyncIterator, Awaitable, Callable, Dict, List, Optional, Tuple
 
-from app import gemini_retry, prompting
+from app import gemini_retry, prompting, tracing
 from app.gemini_retry import Budget, ModelBusy
 from app.retrieval import Candidate, Retrieval
 
@@ -79,6 +79,18 @@ def gate_decision(result: Retrieval, top_k: int, min_score: float,
     return "rerank" if rerank_ok else "vector" if vector_ok else "both_failed"
 
 
+def _gate_inputs(args: Dict) -> Dict:
+    result = args["result"]
+    best = max((c.rerank_score for c in result.candidates
+                if c.rerank_score is not None), default=None)
+    return {"min_rerank_score": args["min_score"], "min_vector_similarity": args["min_similarity"],
+            "best_rerank_score": best, "top_vector_similarity": result.top_vector_similarity,
+            "candidates": len(result.candidates)}
+
+
+@tracing.traced("gate", "chain", inputs=_gate_inputs,
+                outputs=lambda p, content: {"gate": p.gate, "sent_to_llm": len(p.hits),
+                                            "sources": p.sources})
 def prepare(result: Retrieval, top_k: int, min_score: float, min_similarity: float,
             trace: AskTrace) -> Prepared:
     """The top k reranked chunks if the gate passes, else none. When it passes, all top k
