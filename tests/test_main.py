@@ -1,60 +1,23 @@
 """
-Tests run WITHOUT a Gemini key: embed() and generate() are replaced with fakes.
-The fake embedding is a bag-of-words over a small vocabulary, so related text
-gets high cosine similarity and unrelated text gets ~0.
+API tests, run WITHOUT a Gemini key: embeddings, reranker and the streaming LLM are fakes
+(tests/fakes.py; the `client` and `use_llm` fixtures are in conftest.py).
+Streaming-specific behaviour is tested in test_stream.py.
 """
 
 import re
-import threading
-import time
 
-import httpx2
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
 import app.main as rag
 from app import db, embedding_rules
-
-VOCAB = ["leave", "annual", "days", "sick", "salary", "laptop", "policy", "holiday", "travel"]
-
-
-def fake_embed(texts, task_type, budget=None):
-    """Word counts over VOCAB, zero-padded to the pgvector column length."""
-    rows = np.zeros((len(texts), db.EMBED_DIM), dtype=np.float32)
-    for r, t in enumerate(texts):
-        words = [w.strip(".,?") for w in t.lower().split()]
-        rows[r, :len(VOCAB)] = [words.count(v) for v in VOCAB]
-    return rows
+from tests.fakes import LEAVE, fake_embed, fake_rerank, overloaded
 
 
-def _words(text):
-    return {w.strip(".,?:") for w in text.lower().split()}
-
-
-def fake_rerank(question, texts):
-    """Fake cross-encoder: +1 per VOCAB word shared with the question, minus 0.5.
-    No shared topic word -> -0.5, below the default threshold of 0.0."""
-    topic = _words(question) & set(VOCAB)
-    return [len(topic & _words(t)) - 0.5 for t in texts]
-
-
-@pytest.fixture
-def client(db_url, monkeypatch):
-    """API client on an empty test database. `with` runs the app's startup/shutdown.
-    Gemini and the cross-encoder are faked; the real reranker is covered by test_rerank.py."""
-    monkeypatch.setenv("DATABASE_URL", db_url)
-    monkeypatch.setattr(rag, "embed", fake_embed)
-    monkeypatch.setattr(rag, "rerank_scores", fake_rerank)
-    monkeypatch.setattr(rag.rerank, "get_reranker", lambda: None)
-    monkeypatch.setattr(rag.rerank, "is_loaded", lambda: True)
-    with TestClient(rag.app) as c:
-        yield c
-
-
-def test_not_found_skips_llm(client, monkeypatch):
+def test_not_found_skips_llm(client, monkeypatch, use_llm):
     calls = []
-    monkeypatch.setattr(rag, "generate", lambda p, budget=None: calls.append(p) or "should not be used")
+    use_llm(reply=lambda p: calls.append(p) or "should not be used")
     client.post("/ingest", json={"source": "leave-policy.pdf",
                                  "text": "Annual leave policy: employees get 24 annual leave days."})
 
@@ -65,14 +28,14 @@ def test_not_found_skips_llm(client, monkeypatch):
     assert calls == []          # LLM never called
 
 
-def test_empty_store_returns_not_found(client, monkeypatch):
-    monkeypatch.setattr(rag, "generate", lambda p, budget=None: pytest.fail("LLM must not be called"))
+def test_empty_store_returns_not_found(client, monkeypatch, use_llm):
+    use_llm(reply=lambda p: pytest.fail("LLM must not be called"))
     r = client.post("/ask", json={"question": "How many leave days?"})
     assert r.json()["answer"] == rag.NOT_FOUND_MESSAGE
 
 
-def test_found_answer_with_sources(client, monkeypatch):
-    monkeypatch.setattr(rag, "generate", lambda p, budget=None: "You get 24 annual leave days [Source 1].")
+def test_found_answer_with_sources(client, monkeypatch, use_llm):
+    use_llm(reply=lambda p: "You get 24 annual leave days [S1].")
     client.post("/ingest", json={"source": "leave-policy.pdf",
                                  "text": "Annual leave policy: employees get 24 annual leave days."})
 
@@ -84,8 +47,8 @@ def test_found_answer_with_sources(client, monkeypatch):
     assert "24" in body["answer"]
 
 
-def test_model_not_found_token_is_converted(client, monkeypatch):
-    monkeypatch.setattr(rag, "generate", lambda p, budget=None: "NOT_FOUND")
+def test_model_not_found_token_is_converted(client, monkeypatch, use_llm):
+    use_llm(reply=lambda p: "NOT_FOUND")
     client.post("/ingest", json={"source": "leave-policy.pdf",
                                  "text": "Annual leave policy: employees get 24 annual leave days."})
 
@@ -95,13 +58,8 @@ def test_model_not_found_token_is_converted(client, monkeypatch):
     assert r.json()["grounded"] is False
 
 
-def _overloaded():
-    return rag.genai_errors.ServerError(
-        503, {"error": {"code": 503, "message": "high demand", "status": "UNAVAILABLE"}})
-
-
-def test_reason_and_scores_on_not_found(client, monkeypatch):
-    monkeypatch.setattr(rag, "generate", lambda p, budget=None: pytest.fail("LLM must not be called"))
+def test_reason_and_scores_on_not_found(client, monkeypatch, use_llm):
+    use_llm(reply=lambda p: pytest.fail("LLM must not be called"))
     client.post("/ingest", json={"source": "leave-policy.pdf",
                                  "text": "Annual leave policy: employees get 24 annual leave days."})
     body = client.post("/ask", json={"question": "What laptop do I get?"}).json()
@@ -111,152 +69,14 @@ def test_reason_and_scores_on_not_found(client, monkeypatch):
     assert body["scores"] == [-0.5]
 
 
-@pytest.fixture(autouse=True)
-def no_backoff(monkeypatch):
-    """Retries wait 0 s in these tests (the backoff itself is tested in test_gemini_retry.py)."""
-    monkeypatch.setattr(rag.gemini_retry, "BACKOFF_BASE_S", 0)
-
-
 def _ask_log(caplog):
-    (record,) = [r for r in caplog.records if r.name == "policy_rag.ask"]
+    (record,) = [r for r in caplog.records
+                 if r.name == "policy_rag.ask" and "timings_ms" in r.getMessage()]
     return record.getMessage()
 
 
-def test_llm_503_then_success_is_one_retry_and_is_logged(client, monkeypatch, caplog):
-    script = [_overloaded(), "24 days [Source 1]."]
-    used = []
-
-    def flaky(model, prompt, timeout_s):
-        used.append(model)
-        step = script.pop(0)
-        if isinstance(step, Exception):
-            raise step
-        return step
-
-    monkeypatch.setattr(rag, "_generate_with", flaky)
-    client.post("/ingest", json={"source": "leave-policy.pdf", "text": LEAVE})
-    caplog.set_level("INFO", logger="policy_rag.ask")
-
-    r = client.post("/ask", json={"question": "How many annual leave days?"})
-
-    assert r.status_code == 200 and r.json()["grounded"] is True
-    assert used == [rag.CHAT_MODEL, rag.CHAT_MODEL]
-    assert re.search(r"llm_calls=main:503:\d+ms,retry:200:\d+ms", _ask_log(caplog))
-
-
-def test_llm_400_is_not_retried_and_has_no_retry_after(client, monkeypatch):
-    used = []
-
-    def bad_request(model, prompt, timeout_s):
-        used.append(model)
-        raise rag.genai_errors.ClientError(
-            400, {"error": {"code": 400, "message": "bad", "status": "INVALID_ARGUMENT"}})
-
-    monkeypatch.setattr(rag, "_generate_with", bad_request)
-    client.post("/ingest", json={"source": "leave-policy.pdf", "text": LEAVE})
-
-    r = client.post("/ask", json={"question": "How many annual leave days?"})
-
-    assert r.status_code == 503
-    assert "Retry-After" not in r.headers
-    assert used == [rag.CHAT_MODEL]
-
-
-def test_all_attempts_fail_gives_503_busy_with_retry_after(client, monkeypatch, caplog):
-    used = []
-
-    def always_overloaded(model, prompt, timeout_s):
-        used.append(model)
-        raise _overloaded()
-
-    monkeypatch.setattr(rag, "_generate_with", always_overloaded)
-    client.post("/ingest", json={"source": "leave-policy.pdf", "text": LEAVE})
-    caplog.set_level("INFO", logger="policy_rag.ask")
-
-    start = time.monotonic()
-    r = client.post("/ask", json={"question": "How many annual leave days?"})
-
-    assert time.monotonic() - start < rag.gemini_retry.ASK_DEADLINE_S
-    assert r.status_code == 503
-    assert r.headers["Retry-After"] == str(rag.gemini_retry.RETRY_AFTER_S)
-    assert r.json() == {"detail": "The model is busy, please try again"}   # no trace, no details
-    assert used == [rag.CHAT_MODEL, rag.CHAT_MODEL, rag.CHAT_FALLBACK_MODEL]
-    assert re.search(r"llm_calls=main:503:\d+ms,retry:503:\d+ms,fallback:503:\d+ms",
-                     _ask_log(caplog))
-
-
-def test_hanging_llm_times_out_on_every_attempt_then_503(client, monkeypatch, caplog):
-    """A fake that behaves like the SDK with a timeout: hangs until the timeout, then raises.
-    (test_gemini_retry.py proves the real SDK enforces the timeout we pass.)"""
-    timeouts = []
-
-    def hangs(model, prompt, timeout_s):
-        timeouts.append(timeout_s)
-        time.sleep(timeout_s)
-        raise httpx2.ReadTimeout("no response")
-
-    monkeypatch.setattr(rag, "_generate_with", hangs)
-    monkeypatch.setattr(rag.gemini_retry, "LLM_TIMEOUT_S", 0.3)
-    client.post("/ingest", json={"source": "leave-policy.pdf", "text": LEAVE})
-    caplog.set_level("INFO", logger="policy_rag.ask")
-
-    start = time.monotonic()
-    r = client.post("/ask", json={"question": "How many annual leave days?"})
-
-    assert time.monotonic() - start < 2               # 3 x 0.3 s, not forever
-    assert r.status_code == 503 and r.headers["Retry-After"]
-    assert timeouts == [0.3, 0.3, 0.3]
-    assert "llm_calls=main:timeout" in _ask_log(caplog)
-
-
-def test_ask_deadline_caps_everything_even_a_call_that_ignores_its_timeout(
-        client, monkeypatch, caplog):
-    release = threading.Event()
-
-    def stuck(model, prompt, timeout_s):
-        release.wait(10)                   # ignores its timeout: only the deadline can help
-        return "too late"
-
-    monkeypatch.setattr(rag, "_generate_with", stuck)
-    monkeypatch.setattr(rag.gemini_retry, "ASK_DEADLINE_S", 3.0)
-    client.post("/ingest", json={"source": "leave-policy.pdf", "text": LEAVE})
-    caplog.set_level("INFO", logger="policy_rag.ask")
-    try:
-        start = time.monotonic()
-        r = client.post("/ask", json={"question": "How many annual leave days?"})
-        elapsed = time.monotonic() - start
-    finally:
-        release.set()                      # let the worker thread finish
-
-    assert 2.9 < elapsed < 4
-    assert r.status_code == 503
-    assert r.headers["Retry-After"] == str(rag.gemini_retry.RETRY_AFTER_S)
-    assert "llm_calls=main:cut:" in _ask_log(caplog)     # the attempt in flight is logged
-
-
-def test_retries_and_fallback_never_run_past_the_deadline(client, monkeypatch):
-    timeouts = []
-
-    def hangs(model, prompt, timeout_s):
-        timeouts.append(timeout_s)
-        time.sleep(timeout_s)
-        raise httpx2.ReadTimeout("no response")
-
-    monkeypatch.setattr(rag, "_generate_with", hangs)
-    monkeypatch.setattr(rag.gemini_retry, "ASK_DEADLINE_S", 2.0)     # less than one 30 s timeout
-    client.post("/ingest", json={"source": "leave-policy.pdf", "text": LEAVE})
-
-    start = time.monotonic()
-    r = client.post("/ask", json={"question": "How many annual leave days?"})
-
-    assert time.monotonic() - start < 2.5
-    assert r.status_code == 503
-    assert len(timeouts) == 1                           # no time left to retry
-    assert timeouts[0] <= 2.0 - rag.gemini_retry.DEADLINE_MARGIN_S    # cut to the time left
-
-
-def test_embedding_503_then_success_is_retried_and_logged(client, monkeypatch, caplog):
-    failures = [_overloaded()]
+def test_embedding_503_then_success_is_retried_and_logged(client, monkeypatch, caplog, use_llm):
+    failures = [overloaded()]
 
     def flaky_embed(texts, task_type, budget=None):
         return rag.gemini_retry.call_with_retry(
@@ -264,7 +84,7 @@ def test_embedding_503_then_success_is_retried_and_logged(client, monkeypatch, c
             stage="embed", model="fake-embed", fallback_model=None,
             timeout_s=rag.gemini_retry.EMBED_TIMEOUT_S, budget=budget or rag.Budget())
 
-    monkeypatch.setattr(rag, "generate", lambda p, budget=None: "24 days [Source 1].")
+    use_llm(reply=lambda p: "24 days [S1].")
     client.post("/ingest", json={"source": "leave-policy.pdf", "text": LEAVE})
     monkeypatch.setattr(rag, "embed", flaky_embed)
     caplog.set_level("INFO", logger="policy_rag.ask")
@@ -301,13 +121,13 @@ def test_readyz_fails_when_database_unreachable(client, monkeypatch):
     assert r.json()["detail"] == "database not reachable"
 
 
-def test_documents_survive_restart(db_url, monkeypatch):
+def test_documents_survive_restart(db_url, monkeypatch, use_llm):
     """The point of the move: a new app process still sees earlier ingests."""
     monkeypatch.setenv("DATABASE_URL", db_url)
     monkeypatch.setattr(rag, "embed", fake_embed)
     monkeypatch.setattr(rag, "rerank_scores", fake_rerank)
     monkeypatch.setattr(rag.rerank, "get_reranker", lambda: None)
-    monkeypatch.setattr(rag, "generate", lambda p, budget=None: "24 days [Source 1].")
+    use_llm(reply=lambda p: "24 days [S1].")
 
     with TestClient(rag.app) as first:
         first.post("/ingest", json={"source": "leave-policy.pdf",
@@ -323,9 +143,9 @@ LEAVE_V1 = "Annual leave policy: employees get 24 annual leave days."
 LEAVE_V2 = "Annual leave policy: employees get 30 annual leave days."
 
 
-def test_reingest_same_source_replaces_old_chunks(client, monkeypatch):
+def test_reingest_same_source_replaces_old_chunks(client, monkeypatch, use_llm):
     prompts = []
-    monkeypatch.setattr(rag, "generate", lambda p, budget=None: prompts.append(p) or "30 days [Source 1].")
+    use_llm(reply=lambda p: prompts.append(p) or "30 days [S1].")
 
     first = client.post("/ingest", json={"source": "leave-policy.pdf", "text": LEAVE_V1}).json()
     second = client.post("/ingest", json={"source": "leave-policy.pdf", "text": LEAVE_V2}).json()
@@ -337,16 +157,16 @@ def test_reingest_same_source_replaces_old_chunks(client, monkeypatch):
     assert "30 annual" in prompts[0] and "24 annual" not in prompts[0]
 
 
-def test_failed_reingest_keeps_old_version(client, monkeypatch):
+def test_failed_reingest_keeps_old_version(client, monkeypatch, use_llm):
     client.post("/ingest", json={"source": "leave-policy.pdf", "text": LEAVE_V1})
 
     def broken_embed(texts, task_type, budget=None):
-        raise _overloaded()
+        raise overloaded()
 
     monkeypatch.setattr(rag, "embed", broken_embed)
     r = client.post("/ingest", json={"source": "leave-policy.pdf", "text": LEAVE_V2})
     monkeypatch.setattr(rag, "embed", fake_embed)
-    monkeypatch.setattr(rag, "generate", lambda p, budget=None: p)     # echo the prompt back
+    use_llm(reply=lambda p: p)     # echo the prompt back
 
     assert r.status_code == 503
     answer = client.post("/ask", json={"question": "How many annual leave days?"}).json()["answer"]
@@ -414,8 +234,8 @@ def test_empty_allowed_roles_is_rejected(client):
     assert r.status_code == 422
 
 
-def test_ask_never_returns_hr_only_documents(client, monkeypatch):
-    monkeypatch.setattr(rag, "generate", lambda p, budget=None: pytest.fail("LLM must not see HR chunks"))
+def test_ask_never_returns_hr_only_documents(client, monkeypatch, use_llm):
+    use_llm(reply=lambda p: pytest.fail("LLM must not see HR chunks"))
     client.post("/ingest", json={"source": "salaries.pdf", "allowed_roles": ["hr"],
                                  "text": "Annual leave policy: employees get 24 annual leave days."})
 
@@ -532,12 +352,11 @@ def test_unknown_embedding_model_stops_startup(db_url, monkeypatch):
 
 
 # ---------------------------------------------------------------- Step 3: roles, threshold, /search
-LEAVE = "Annual leave policy: employees get 24 annual leave days."
 
 
-def test_hr_role_header_sees_hr_documents(client, monkeypatch):
+def test_hr_role_header_sees_hr_documents(client, monkeypatch, use_llm):
     prompts = []
-    monkeypatch.setattr(rag, "generate", lambda p, budget=None: prompts.append(p) or "24 days [Source 1].")
+    use_llm(reply=lambda p: prompts.append(p) or "24 days [S1].")
     client.post("/ingest", json={"source": "salaries.pdf", "allowed_roles": ["hr"], "text": LEAVE})
 
     body = client.post("/ask", json={"question": "How many annual leave days?"},
@@ -555,9 +374,9 @@ def test_invalid_role_is_rejected(client, monkeypatch, path):
     assert "unknown role 'admin'" in r.json()["detail"]
 
 
-def test_nothing_above_threshold_means_not_found_without_llm(client, monkeypatch):
+def test_nothing_above_threshold_means_not_found_without_llm(client, monkeypatch, use_llm):
     """A relevant chunk scoring +2.5, against a threshold of 5: still not good enough."""
-    monkeypatch.setattr(rag, "generate", lambda p, budget=None: pytest.fail("LLM must not be called"))
+    use_llm(reply=lambda p: pytest.fail("LLM must not be called"))
     monkeypatch.setattr(rag, "MIN_RERANK_SCORE", 5.0)
     client.post("/ingest", json={"source": "leave-policy.pdf", "text": LEAVE})
 
@@ -567,19 +386,19 @@ def test_nothing_above_threshold_means_not_found_without_llm(client, monkeypatch
     assert body["scores"] == [2.5]              # "annual", "leave", "days" shared, minus 0.5
 
 
-def test_only_top_k_passing_chunks_reach_the_llm(client, monkeypatch):
+def test_only_top_k_passing_chunks_reach_the_llm(client, monkeypatch, use_llm):
     prompts = []
-    monkeypatch.setattr(rag, "generate", lambda p, budget=None: prompts.append(p) or "ok [Source 1].")
+    use_llm(reply=lambda p: prompts.append(p) or "ok [S1].")
     monkeypatch.setattr(rag, "TOP_K", 2)
     for i in range(4):
         client.post("/ingest", json={"source": f"leave-{i}.pdf",
                                      "text": f"Annual leave rule {i}: employees get leave."})
     client.post("/ask", json={"question": "annual leave"})
-    assert prompts[0].count("<document>") == 2
+    assert prompts[0].count("<source id=") == 2
 
 
-def test_ask_logs_stage_timings_without_content(client, monkeypatch, caplog):
-    monkeypatch.setattr(rag, "generate", lambda p, budget=None: "24 days [Source 1].")
+def test_ask_logs_stage_timings_without_content(client, monkeypatch, caplog, use_llm):
+    use_llm(reply=lambda p: "24 days [S1].")
     client.post("/ingest", json={"source": "leave-policy.pdf", "text": LEAVE})
     caplog.set_level("INFO", logger="policy_rag.ask")
 
@@ -592,19 +411,15 @@ def test_ask_logs_stage_timings_without_content(client, monkeypatch, caplog):
     assert "annual" not in message.lower() and "leave" not in message.lower()
 
 
-def test_timings_are_logged_even_when_the_llm_fails(client, monkeypatch, caplog):
-    def always_overloaded(model, prompt, timeout_s):
-        raise _overloaded()
-
-    monkeypatch.setattr(rag, "_generate_with", always_overloaded)
+def test_timings_are_logged_even_when_the_llm_fails(client, use_llm, caplog):
+    use_llm(overloaded(), overloaded(), overloaded())
     client.post("/ingest", json={"source": "leave-policy.pdf", "text": LEAVE})
     caplog.set_level("INFO", logger="policy_rag.ask")
 
     r = client.post("/ask", json={"question": "How many annual leave days?"})
 
     assert r.status_code == 503
-    (record,) = [r for r in caplog.records if r.name == "policy_rag.ask"]
-    assert "llm=" in record.getMessage()
+    assert "llm=" in _ask_log(caplog)
 
 
 def test_search_endpoint_is_off_by_default(client, monkeypatch):
@@ -615,9 +430,9 @@ def test_search_endpoint_is_off_by_default(client, monkeypatch):
     assert r.status_code == 404
 
 
-def test_search_returns_every_score_field_and_never_calls_the_llm(client, monkeypatch):
+def test_search_returns_every_score_field_and_never_calls_the_llm(client, monkeypatch, use_llm):
     monkeypatch.setenv("ENABLE_SEARCH_ENDPOINT", "true")
-    monkeypatch.setattr(rag, "generate", lambda p, budget=None: pytest.fail("/search must not call the LLM"))
+    use_llm(reply=lambda p: pytest.fail("/search must not call the LLM"))
     client.post("/ingest", json={"source": "leave-policy.pdf", "text": LEAVE})
     client.post("/ingest", json={"source": "laptops.pdf", "text": "Every laptop is refreshed "
                                  "after four years."})

@@ -120,9 +120,16 @@ async def retrieve(session: AsyncSession, question: str, tags: Sequence[str], *,
         return result
 
     # Concurrent: the network call and the database query overlap.
+    # return_exceptions=True: if the embedding fails, still wait for the keyword query to
+    # finish before raising. A plain gather raises at once, and the request would then close
+    # the session while the query is still running on it (IllegalStateChangeError).
     query_vector, keyword_hits = await asyncio.gather(
         timed("embed", asyncio.to_thread(embed_query, question)),
-        timed("keyword", db.keyword_search(session, keyword_query(question), search_k, tags)))
+        timed("keyword", db.keyword_search(session, keyword_query(question), search_k, tags)),
+        return_exceptions=True)
+    for outcome in (query_vector, keyword_hits):
+        if isinstance(outcome, BaseException):
+            raise outcome
     vector_hits = await timed("vector", db.vector_search(session, query_vector, search_k, tags))
 
     candidates = rrf(vector_hits, keyword_hits, limit=n_candidates)

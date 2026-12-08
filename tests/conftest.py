@@ -114,3 +114,43 @@ def vec(*values: float):
     v = np.zeros(db.EMBED_DIM, dtype=np.float32)
     v[:len(values)] = values
     return v
+
+
+# ---------------------------------------------------------------- API client with fakes
+@pytest.fixture
+def no_backoff(monkeypatch):
+    """Retries wait 0 s (the backoff itself is tested in test_gemini_retry.py)."""
+    from app import gemini_retry
+    monkeypatch.setattr(gemini_retry, "BACKOFF_BASE_S", 0)
+
+
+@pytest.fixture
+def client(db_url, monkeypatch, no_backoff):
+    """API client on an empty test database. `with` runs the app's startup/shutdown.
+    Gemini and the cross-encoder are faked (tests/fakes.py); the real reranker is covered
+    by test_rerank.py. The LLM is unset: a test that reaches it must call use_llm()."""
+    from fastapi.testclient import TestClient
+
+    import app.main as rag
+    from tests.fakes import fake_embed, fake_rerank
+
+    monkeypatch.setenv("DATABASE_URL", db_url)
+    monkeypatch.setattr(rag, "embed", fake_embed)
+    monkeypatch.setattr(rag, "rerank_scores", fake_rerank)
+    monkeypatch.setattr(rag.rerank, "get_reranker", lambda: None)
+    monkeypatch.setattr(rag.rerank, "is_loaded", lambda: True)
+    with TestClient(rag.app) as c:
+        yield c
+
+
+@pytest.fixture
+def use_llm(monkeypatch):
+    """use_llm(*script, reply=fn) installs a FakeLLM as the streaming chat model."""
+    import app.main as rag
+    from tests.fakes import FakeLLM
+
+    def install(*script, reply=None):
+        fake = FakeLLM(*script, reply=reply)
+        monkeypatch.setattr(rag, "stream_llm", fake)
+        return fake
+    return install

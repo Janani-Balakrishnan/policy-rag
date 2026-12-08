@@ -4,6 +4,7 @@ a local server that never answers, to prove the timeout we pass is actually enfo
 No Gemini key and no network: the fake key below is never sent anywhere but 127.0.0.1.
 """
 
+import asyncio
 import socket
 import threading
 import time
@@ -147,20 +148,15 @@ class RecordingModels:
         return SimpleNamespace(embeddings=[SimpleNamespace(values=[1.0] * rag.db.EMBED_DIM)
                                            for _ in contents])
 
-    def generate_content(self, model, contents, config):
-        self.configs.append(config)
-        return SimpleNamespace(text="ok")
 
 
-def test_embed_and_generate_pass_their_timeouts_in_milliseconds(monkeypatch):
+def test_embed_passes_its_timeout_in_milliseconds(monkeypatch):
     models = RecordingModels()
     monkeypatch.setattr(rag, "_gemini", lambda: SimpleNamespace(models=models))
     rag.embed(["text"], "RETRIEVAL_DOCUMENT")
-    rag.generate("prompt")
-    embed_cfg, llm_cfg = models.configs
+    (embed_cfg,) = models.configs
     assert embed_cfg.http_options.timeout == 10_000        # EMBED_TIMEOUT_S=10
-    assert llm_cfg.http_options.timeout == 30_000          # LLM_TIMEOUT_S=30
-    assert llm_cfg.http_options.headers == {"X-Server-Timeout": "30"}
+    assert embed_cfg.http_options.headers == {"X-Server-Timeout": "10"}
 
 
 def test_server_deadline_never_goes_below_geminis_10_s_minimum():
@@ -208,7 +204,7 @@ def hanging_server():
 
     thread = threading.Thread(target=serve, daemon=True)
     thread.start()
-    yield f"http://127.0.0.1:{server.getsockname()[1]}"
+    yield f"http://127.0.0.1:{server.getsockname()[1]}", open_conns
     stop.set()
     thread.join()
     for c in open_conns:
@@ -216,19 +212,39 @@ def hanging_server():
     server.close()
 
 
-def test_a_hanging_model_times_out_within_the_limit(hanging_server, monkeypatch):
+def _closed_by_client(conn, wait_s=3.0) -> bool:
+    """True once the client has closed this connection (recv returns b"")."""
+    conn.settimeout(wait_s)
+    try:
+        while conn.recv(65536):
+            pass                               # the request itself; keep reading
+        return True
+    except OSError:                            # timed out: still open
+        return False
+
+
+def test_a_hanging_model_times_out_and_its_connection_is_closed(hanging_server, monkeypatch):
+    """The REAL SDK streaming client against a server that never answers: every attempt
+    gives up at the first-token limit, and giving up really closes the HTTP connection
+    (the same path a client disconnect takes), so Gemini would stop generating."""
     from google import genai
     from google.genai import types
+    url, conns = hanging_server
     client = genai.Client(api_key="fake-key-for-tests", vertexai=False,
-                          http_options=types.HttpOptions(base_url=hanging_server))
+                          http_options=types.HttpOptions(base_url=url))
     monkeypatch.setattr(rag, "_gemini", lambda: client)
-    monkeypatch.setattr(gemini_retry, "LLM_TIMEOUT_S", 0.5)
     monkeypatch.setattr(gemini_retry, "BACKOFF_BASE_S", 0)
     budget = Budget()
 
+    async def open_answer():
+        return await gemini_retry.open_stream_with_retry(
+            lambda model, left: rag.stream_llm(model, "prompt", left),
+            model="main-model", fallback_model="fallback-model",
+            first_token_timeout_s=0.5, reserve_s=0, budget=budget)
+
     start = time.monotonic()
     with pytest.raises(ModelBusy):
-        rag.generate("prompt", budget)
+        asyncio.run(open_answer())
     elapsed = time.monotonic() - start
 
     # main, retry and fallback each give up after 0.5 s: about 1.5 s, never "forever".
@@ -236,6 +252,7 @@ def test_a_hanging_model_times_out_within_the_limit(hanging_server, monkeypatch)
         ("main", "timeout"), ("retry", "timeout"), ("fallback", "timeout")]
     assert all(400 <= a.ms < 1500 for a in budget.attempts)
     assert elapsed < 3
+    assert len(conns) == 3 and all(_closed_by_client(c) for c in conns)
 
 
 def test_timeouts_from_the_sdks_http_library_are_recognised():

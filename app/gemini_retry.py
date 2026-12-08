@@ -2,6 +2,12 @@
 Retry policy for Gemini calls: a timeout on every attempt, at most one retry, then
 (for the chat model only) one fallback model, all inside a deadline.
 
+Two versions of the same policy:
+- call_with_retry():         blocking, one request -> one result (embeddings)
+- open_stream_with_retry():  async, for the streamed answer. An attempt succeeds when its
+  FIRST token arrives; after that the stream is never retried or switched to another model,
+  because the user has already seen part of the answer.
+
     main ──429/503/timeout──> wait (backoff + jitter) ──> retry ──429/503/timeout──> fallback
       └─ 400/401/403/anything else: raised at once, no retry, no fallback
 
@@ -13,18 +19,26 @@ This module knows nothing about the SDK's request format: the caller passes a fu
 `call(model, timeout_s)` that makes ONE HTTP request. That keeps it testable with fakes.
 """
 
+import asyncio
 import importlib
 import os
 import random
 import time
 from dataclasses import dataclass, field
-from typing import Callable, List, Optional, Tuple, TypeVar
+from typing import AsyncIterator, Awaitable, Callable, List, Optional, Tuple, TypeVar
 
 from google.genai import errors as genai_errors
 
 EMBED_TIMEOUT_S = float(os.getenv("EMBED_TIMEOUT_S", "10"))
-LLM_TIMEOUT_S = float(os.getenv("LLM_TIMEOUT_S", "30"))
-# The whole /ask (retrieval + every Gemini attempt) must finish within this.
+# Streamed answers: how long to wait for the first token (per attempt), and then for each
+# following chunk. Thinking models spend their thinking time before the first token.
+LLM_FIRST_TOKEN_TIMEOUT_S = float(os.getenv("LLM_FIRST_TOKEN_TIMEOUT_S", "15"))
+LLM_STREAM_IDLE_TIMEOUT_S = float(os.getenv("LLM_STREAM_IDLE_TIMEOUT_S", "10"))
+# Time kept for the fallback model (its first token AND its whole answer). The retry is
+# skipped when it would leave the fallback less than this. Without it a slow main model and
+# its retry could use up the deadline and leave the fallback about 1 s.
+LLM_FALLBACK_RESERVE_S = float(os.getenv("LLM_FALLBACK_RESERVE_S", "20"))
+# The whole /ask (retrieval + every Gemini attempt + streaming) must finish within this.
 ASK_DEADLINE_S = float(os.getenv("ASK_DEADLINE_S", "45"))
 
 # Only these mean "the same request may work if sent again": rate limited, overloaded, and
@@ -51,7 +65,7 @@ def _timeout_errors() -> Tuple[type, ...]:
     """The exception a timed-out request raises. google-genai 3.x sends requests with httpx2,
     a fork of httpx whose classes are NOT subclasses of httpx's, so catching
     httpx.TimeoutException alone would miss every real timeout. Accept both, as the SDK does."""
-    found = []
+    found = [TimeoutError]             # our own asyncio.timeout() around a stream read
     for module in ("httpx2", "httpx"):
         try:
             found.append(importlib.import_module(module).TimeoutException)
@@ -140,12 +154,8 @@ def call_with_retry(call: Callable[[str, float], T], *, stage: str, model: str,
     failed (or there was no time left for the next one). Each attempt's timeout is
     min(timeout_s, time left - DEADLINE_MARGIN_S), so retries can never run past the deadline.
     """
-    plan = [("main", model)] + [("retry", model)] * MAX_RETRIES
-    if fallback_model:
-        plan.append(("fallback", fallback_model))
-
     retries = 0
-    for label, use_model in plan:
+    for label, use_model in _plan(model, fallback_model):
         if label == "retry":
             retries += 1
             wait = backoff_s(retries, rand)
@@ -170,6 +180,88 @@ def call_with_retry(call: Callable[[str, float], T], *, stage: str, model: str,
         return result
 
     raise ModelBusy(f"{stage} failed", [a for a in budget.attempts if a.stage == stage])
+
+
+@dataclass
+class OpenedStream:
+    """A stream that has produced its first token."""
+    model: str
+    label: str                           # which attempt succeeded: main, retry or fallback
+    first_text: str                      # "" if the model ended without any text
+    rest: AsyncIterator[str]             # the following text chunks
+
+
+async def open_stream_with_retry(
+        open_stream: Callable[[str, float], Awaitable[AsyncIterator[str]]], *,
+        model: str, fallback_model: Optional[str], first_token_timeout_s: float,
+        reserve_s: float, budget: Budget,
+        sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+        rand: Callable[[], float] = random.random) -> OpenedStream:
+    """Open a streamed answer by the policy above.
+
+    open_stream(model, time_left_s) starts ONE request and returns its text chunks. An
+    attempt must deliver its first token within min(first_token_timeout_s, time left);
+    a timeout, 429, 503 or 504 before that moves on to the retry, then the fallback.
+    With a fallback model, the retry only runs if it would still leave the fallback
+    reserve_s seconds. Raises the original error if it isn't retryable, else ModelBusy.
+    """
+    retries = 0
+    for label, use_model in _plan(model, fallback_model):
+        if label == "retry":
+            retries += 1
+            wait = backoff_s(retries, rand)
+            left_after_wait = _usable(budget) - wait
+            if left_after_wait < MIN_ATTEMPT_S:
+                continue
+            if fallback_model and left_after_wait - first_token_timeout_s < reserve_s:
+                continue                 # keep the time for the fallback instead
+            await sleep(wait)
+        time_left = _usable(budget)
+        if time_left < MIN_ATTEMPT_S:
+            break
+
+        attempt = Attempt("llm", label)
+        budget.attempts.append(attempt)
+        chunks = None
+        try:
+            async with asyncio.timeout(min(first_token_timeout_s, time_left)):
+                chunks = await open_stream(use_model, time_left)
+                first = await _first_text(chunks)
+        except Exception as e:
+            attempt.finish(status_of(e))
+            await close_stream(chunks)
+            if not is_retryable(e):
+                raise
+            continue
+        except BaseException:            # cancelled (deadline, client gone): close, pass it on
+            await close_stream(chunks)
+            raise
+        attempt.finish("200")            # ms = time to first token
+        return OpenedStream(use_model, label, first, chunks)
+
+    raise ModelBusy("llm failed", [a for a in budget.attempts if a.stage == "llm"])
+
+
+async def _first_text(chunks: AsyncIterator[str]) -> str:
+    """The first non-empty chunk; "" if the stream ends without text."""
+    async for text in chunks:
+        if text:
+            return text
+    return ""
+
+
+async def close_stream(chunks: Optional[AsyncIterator[str]]) -> None:
+    """Stop an upstream stream (closes its HTTP connection). Safe to call twice."""
+    aclose = getattr(chunks, "aclose", None)
+    if aclose is not None:
+        await aclose()
+
+
+def _plan(model: str, fallback_model: Optional[str]) -> List[Tuple[str, str]]:
+    plan = [("main", model)] + [("retry", model)] * MAX_RETRIES
+    if fallback_model:
+        plan.append(("fallback", fallback_model))
+    return plan
 
 
 def _usable(budget: Budget) -> float:

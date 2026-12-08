@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Policy assistant</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <main>
+    <h1>Policy assistant</h1>
+    <p class="hint">Answers come only from the policy documents your role may read.
+      Role selection is a demo stand-in for real sign-in.</p>
+
+    <form id="ask-form">
+      <label for="role">Role</label>
+      <select id="role">
+        <option value="all">all</option>
+        <option value="hr">hr</option>
+      </select>
+      <label for="question" class="visually-hidden">Question</label>
+      <input id="question" type="text" autocomplete="off" required maxlength="500"
+             placeholder="e.g. How many casual leave days do I get?">
+      <button id="ask" type="submit">Ask</button>
+    </form>
+
+    <section aria-live="polite">
+      <div id="status" class="status" hidden></div>
+      <div id="answer" class="answer"></div>
+      <div id="badge" class="badge" hidden>No citations, verify this answer</div>
+    </section>
+
+    <section id="sources-section" hidden>
+      <h2>Sources</h2>
+      <ol id="sources" class="sources"></ol>
+    </section>
+
+    <p id="meta" class="meta"></p>
+  </main>
+</body>
+</html>

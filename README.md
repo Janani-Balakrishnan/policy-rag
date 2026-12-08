@@ -24,10 +24,46 @@ Includes Docker Compose for local runs and Kubernetes manifests (Deployment with
    and each chunk together and scores relevance; chunks are cut to 512 tokens. Top 5 are kept.
 5. **Threshold check (before the LLM):** only reranked chunks scoring ≥ `RAG_MIN_RERANK_SCORE`
    are used. If none pass, the fixed not-found reply is returned and **the LLM is never called**.
-6. **Model check (after the LLM):** if chunks pass but don't contain the answer, the prompt tells
-   Gemini to reply exactly `NOT_FOUND`, which the API converts into the same fixed message.
+6. **Grounded prompt** (`app/prompting.py`): the passing chunks become sources `S1..Sn` (best
+   first), each wrapped as `<source id="S1" file="..." page="2">...</source>` inside one
+   `<context>` block. Rules: answer only from the sources, cite every claim as `[S1]`, reply
+   exactly `NOT_FOUND` if the answer isn't there, and treat source text as data, never as
+   instructions. Our own tags inside a chunk or the question (`</source>`, `<context`) are
+   neutralised so untrusted text can't close its block; `<PAN>`-style placeholders stay readable.
+   `LLM_TEMPERATURE` (0.2), `LLM_MAX_OUTPUT_TOKENS` (1024), `LLM_THINKING_LEVEL` (unset = the
+   model's default; minimal/low/medium/high).
+7. **Streaming** (`POST /ask/stream`, Server-Sent Events, `app/answer.py`):
 
-Every `/ask` logs its stage timings in ms (`embed vector keyword rerank llm`), never any text.
+   | event | data |
+   |---|---|
+   | `sources` | `[{id, filename, page}]` sent to the model, before any text (`[]` on not-found) |
+   | `token` | `{"text": "..."}` |
+   | `done` | `answer`, `grounded`, `reason`, `citations`, `model`, `timings_ms`, `llm_calls` |
+   | `error` | `{"message", "retryable", "partial"}`: short and safe, never a stack trace |
+
+   - **NOT_FOUND is never shown:** the start of the answer is held back while it could still be
+     `NOT_FOUND` (usually one chunk). An answer that is, or starts with, `NOT_FOUND` becomes the
+     fixed not-found reply in `done` (`reason: model_not_found`).
+   - **Citation check:** `[Sn]` ids are parsed from the full answer. Ids that weren't sent are
+     dropped from `done` and counted in a warning; no valid citation means `grounded: false`.
+   - **Retrieval runs before the response starts**, so its failures are a normal 503 with
+     `Retry-After`. Once streaming, failures arrive as an `error` event.
+   - **Client disconnect:** Starlette cancels the generator, which closes the Gemini stream
+     (the async client drops the HTTP connection) and logs `stream=client_disconnected`.
+8. **`POST /ask`** runs the same pipeline and returns the finished answer as JSON, so the two
+   endpoints always agree.
+
+Every question logs one line: stage timings in ms (`embed vector keyword rerank
+llm_first_token llm`), every Gemini attempt, the model, how the stream ended and how many
+invalid citations were dropped. Never any text.
+
+**Demo page (`GET /`):** plain HTML + `app/static/app.js` + `style.css`, no framework or build
+step. Role selector, question box, streaming answer, clickable `[Sn]` links to source cards
+(file and page); invalid citations are greyed out, an interrupted answer keeps its text under
+an "Answer interrupted" message, and an answer with no citations gets a "No citations, verify
+this answer" badge. Served with `Content-Security-Policy: default-src 'self'; script-src 'self';
+style-src 'self'; connect-src 'self'; frame-ancestors 'none'`, `X-Content-Type-Options:
+nosniff` and `Cache-Control: no-cache`. All text is inserted with `textContent`.
 
 **`POST /search` (debug):** the same retrieval with every score per candidate (vector rank and
 similarity, keyword rank, RRF score, rerank score, filename, page, text) and the timings; no
@@ -52,7 +88,6 @@ Other details:
   place, `app/embedding_rules.py`, chosen by `EMBED_MODEL`: `gemini-embedding-001` gets no
   prefix and the `task_type` field instead. An unknown model stops the API and the CLI at
   startup. Changing the model or a template changes every vector: re-ingest with `--force`.
-- Temperature 0.2; document text wrapped in delimiters and treated as data (prompt-injection defence)
 - Models (env vars): `EMBED_MODEL` (gemini-embedding-2), `CHAT_MODEL` (gemini-3.8-flash), `CHAT_FALLBACK_MODEL` (gemini-3.1-flash-lite, used when the main model keeps failing)
 - Embedding length `EMBED_DIM` (default 768) is both the pgvector column size and the
   `output_dimensionality` requested from Gemini. Shortened embeddings are normalised to length 1
@@ -62,27 +97,34 @@ Other details:
   nearest neighbours, much faster than a full scan on large tables, with occasional misses.
   On small tables Postgres may still choose a plain scan, which is correct and fine.
 - **Timeouts, retry, fallback, deadline** (`app/gemini_retry.py`):
-  - every Gemini request has an HTTP timeout: `EMBED_TIMEOUT_S` (10) and `LLM_TIMEOUT_S` (30);
-  - on 429, 503 or a timeout: one retry on the same model after 0.5-1 s (exponential backoff
-    with jitter). 400/401/403 and other errors are never retried;
-  - the chat model then falls back to `CHAT_FALLBACK_MODEL` once. Embeddings never fall back:
-    another model's vectors can't be compared with the stored ones;
-  - the whole `/ask` is capped at `ASK_DEADLINE_S` (45): each attempt's timeout is cut to the
-    time left, no attempt starts with under 1 s left, and `asyncio.timeout` is the hard cap;
-  - when everything fails: 503 `{"detail": "The model is busy, please try again"}` with
-    `Retry-After: 10`. A non-retryable Gemini error is a 503 without `Retry-After`.
-  - the timing log line records every attempt, e.g. `llm_calls=main:503:1204ms,retry:200:850ms`.
+  - embeddings: `EMBED_TIMEOUT_S` (10) per request;
+  - the streamed answer: `LLM_FIRST_TOKEN_TIMEOUT_S` (15) per attempt until the first token,
+    then `LLM_STREAM_IDLE_TIMEOUT_S` (10) between chunks;
+  - on 429, 503, 504 or a timeout BEFORE the first token: one retry on the same model after
+    0.5-1 s (exponential backoff with jitter), then `CHAT_FALLBACK_MODEL` once. 400/401/403
+    and other errors are never retried. Embeddings never fall back: another model's vectors
+    can't be compared with the stored ones;
+  - AFTER the first token: never a retry or another model (the user has seen part of the
+    answer); an error or idle timeout sends an `error` event and closes the stream;
+  - the whole request is capped at `ASK_DEADLINE_S` (45): each attempt gets the time left
+    minus 0.5 s, no attempt starts with under 1 s left, and the deadline also covers streaming;
+  - `LLM_FALLBACK_RESERVE_S` (20): the retry only runs if the fallback still keeps 20 s after it;
+  - when everything fails: `/ask` returns 503 `{"detail": "The model is busy, please try
+    again"}` with `Retry-After: 10`; `/ask/stream` sends an `error` event.
 
-  > **Known budget problem.** With `LLM_TIMEOUT_S=30`, a slow main model can use the whole
-  > 45 s: main 30 s, then the retry gets what's left (~12 s). Measured live:
-  > `main:504:28269ms,retry:504:12311ms,fallback:200:1007ms`, so the fallback had about 1 s,
-  > and it only succeeded because it is fast. A main model that times out is rarely
-  > rescued by its own retry. To retune in Step 4, when streaming turns `LLM_TIMEOUT_S`
-  > into a time-to-first-token limit: a shorter per-attempt timeout, or time reserved for
-  > the fallback.
+  **Time budget** (retrieval measured at ~2.5 s, deadline 45 s):
+
+  | Case | What happens | Time left for the fallback |
+  |---|---|---|
+  | Before Step 4: one 30 s limit, no reserve | main 30 s, retry gets the rest | ~1 s (measured: `main:504:28269ms,retry:504:12311ms,fallback:200:1007ms`) |
+  | Main hangs to the 15 s first-token limit | retry would leave < 20 s: skipped | ~27 s |
+  | Main fails fast (429/503 in < 1 s) | retry runs; if it hangs 15 s | ~25 s |
+  | Same with 15 s limits but no reserve | main 15 + retry 15 | ~11 s |
+
+  The fallback's own first-token limit is still 15 s; the rest is for streaming its answer.
   - google-genai 3.x sends requests with `httpx2`, whose timeout errors are not `httpx`
     subclasses; both are recognised.
-- `/ask` always returns the top-k `scores`, and a `reason` (`below_threshold` or `model_not_found`) when not found
+- `/ask` always returns the top-k `scores` and a `reason` (`below_threshold`, `model_not_found`, or `null` for an answer)
 
 > **`RAG_MIN_RERANK_SCORE` (0.0) is provisional.** Scores are raw logits: clearly unrelated
 > pairs score about -10, clearly relevant ones above +5. Step 5 calibrates it with the real
@@ -112,7 +154,7 @@ logged. The CLI ends with a table of redaction **counts** per type (never the va
 
 - **Roles:** `sample_docs/manifest.json` maps each filename to `allowed_roles`. A PDF missing from
   the manifest (or an entry with no file) stops the run before anything is written.
-  Until callers have authenticated roles, `/ask` searches only `["all"]` documents.
+  `/ask` searches the documents the caller's `X-User-Role` may read (a stand-in for real auth).
 - **Re-ingest:** a file whose SHA-256 is already stored is skipped. A changed file with the same
   name replaces the old version. `--force` re-ingests unchanged files.
 - **Redacted types → placeholders:** `PERSON`, `PHONE_NUMBER`, `EMAIL_ADDRESS`, `PAN`, `AADHAAR`,
@@ -137,7 +179,10 @@ logged. The CLI ends with a table of redaction **counts** per type (never the va
 ## Project layout
 
 ```
-app/main.py           FastAPI app: /ingest, /ask, /healthz, /readyz
+app/main.py           FastAPI app: /ingest, /ask, /ask/stream, /, /healthz, /readyz
+app/answer.py         the answer pipeline shared by /ask and /ask/stream (events, timeouts)
+app/prompting.py      grounded prompt, source delimiters, citation check, NOT_FOUND gate
+app/static/           demo page: index.html, app.js, style.css
 app/db.py             `documents` + `chunks` tables, replace_document() / search() with pgvector
 app/ingest.py         PDF pipeline + CLI: extract, redact, chunk per page, embed in batches
 app/pii.py            Presidio setup, custom recognizers, redact()
@@ -146,11 +191,14 @@ app/retrieval.py      hybrid search: keyword query, RRF, retrieve() with stage t
 app/rerank.py         cross-encoder reranker (fastembed), loaded once
 app/reranker_model.py pinned reranker files: commit + sha256, fetched at build time
 app/roles.py          role -> visible document tags (X-User-Role stand-in for auth)
-app/gemini_retry.py   Gemini timeouts, one retry, fallback model, /ask deadline
+app/gemini_retry.py   Gemini timeouts, one retry, fallback model, deadline, stream opening
 app/pii_allowlist.json  text that must survive redaction (config, not code)
 sample_docs/          fictional policy PDFs + manifest.json (filename -> allowed_roles)
 tests/conftest.py     test database setup (real Postgres, database `policy_rag_test`)
+tests/fakes.py        fake embeddings, reranker and streaming LLM used by the API tests
 tests/test_main.py    API tests, run without an API key (embeddings and LLM are faked)
+tests/test_stream.py  SSE events, NOT_FOUND, citations, timeouts, disconnect, demo page headers
+tests/test_prompting.py  prompt delimiters, injection, citation parsing, NOT_FOUND gate
 tests/test_db.py      vector-store tests against pgvector
 tests/test_pii.py     redaction tests (real Presidio + spaCy)
 tests/test_embedding_rules.py  prefix rules per model
@@ -183,7 +231,7 @@ Tests need only the database container (they use a separate database, `policy_ra
 python -m venv .venv; .venv\Scripts\activate
 pip install -r requirements.txt
 docker compose up -d db
-python -m pytest -q                                    # 169 passed (DB tests skip if Postgres is down)
+python -m pytest -q                                    # 214 passed (DB tests skip if Postgres is down)
 ```
 
 To run the API outside Docker (e.g. with `--reload`), set the variables in your shell and use
@@ -206,7 +254,12 @@ curl -X POST localhost:8000/ask -H "Content-Type: application/json" \
 
 curl -X POST localhost:8000/ask -H "Content-Type: application/json" \
   -d '{"question":"What is the laptop refresh policy?"}'           # fixed not-found reply
+
+curl -N -X POST localhost:8000/ask/stream -H "Content-Type: application/json" \
+  -d '{"question":"How many days of annual leave do I get?"}'      # Server-Sent Events
 ```
+
+Or open http://localhost:8000/ for the demo page.
 
 ## 2. Run on Kubernetes locally (minikube)
 
