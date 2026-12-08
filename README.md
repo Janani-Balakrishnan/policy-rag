@@ -104,8 +104,15 @@ Other details:
   On small tables Postgres may still choose a plain scan, which is correct and fine.
 - **Timeouts, retry, fallback, deadline** (`app/gemini_retry.py`):
   - embeddings: `EMBED_TIMEOUT_S` (10) per request;
-  - the streamed answer: `LLM_FIRST_TOKEN_TIMEOUT_S` (15) per attempt until the first token,
-    then `LLM_STREAM_IDLE_TIMEOUT_S` (10) between chunks;
+  - the streamed answer: a first-token limit per attempt, then `LLM_STREAM_IDLE_TIMEOUT_S` (10)
+    between chunks. The first-token limit is per model, like the thinking level:
+    `LLM_FIRST_TOKEN_TIMEOUT_S` (6) for the main model and its retry,
+    `FALLBACK_FIRST_TOKEN_TIMEOUT_S` (15) for the fallback. Why: in the Step 5 eval
+    ([eval/report.md](eval/report.md), section 4) gemini-3.5-flash-lite at thinking low had a
+    time to first token of p50 1.1 s and p95 2.0 s, so 6 s is 3x its p95, and a LangSmith trace
+    showed a retry waiting the full 15 s the old shared limit allowed. A request still silent
+    after 6 s is better sent again. gemini-3.1-flash-lite is slower (median 3.8 s) and is the
+    last attempt, so it keeps 15 s: cutting it short could only turn a slow answer into a 503;
   - on 429, 503, 504 or a timeout BEFORE the first token: one retry on the same model after
     0.5-1 s (exponential backoff with jitter), then `CHAT_FALLBACK_MODEL` once. 400/401/403
     and other errors are never retried. Embeddings never fall back: another model's vectors

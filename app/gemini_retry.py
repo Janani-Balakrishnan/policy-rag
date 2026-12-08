@@ -35,7 +35,14 @@ from google.genai import errors as genai_errors
 EMBED_TIMEOUT_S = float(os.getenv("EMBED_TIMEOUT_S", "10"))
 # Streamed answers: how long to wait for the first token (per attempt), and then for each
 # following chunk. Thinking models spend their thinking time before the first token.
-LLM_FIRST_TOKEN_TIMEOUT_S = float(os.getenv("LLM_FIRST_TOKEN_TIMEOUT_S", "15"))
+# The first-token limit is per model, like the thinking level (eval/report.md, section 4):
+# - main model (and its retry): 6 s. gemini-3.5-flash-lite at thinking "low" had TTFT p50
+#   1.1 s and p95 2.0 s, so 6 s is 3x its p95; a request still silent then is better sent
+#   again than waited on (one live trace showed a retry waiting the full 15 s);
+# - fallback: 15 s. gemini-3.1-flash-lite's median was 3.8 s, and it is the last attempt:
+#   cutting it short gains nothing but a 503.
+LLM_FIRST_TOKEN_TIMEOUT_S = float(os.getenv("LLM_FIRST_TOKEN_TIMEOUT_S", "6"))
+FALLBACK_FIRST_TOKEN_TIMEOUT_S = float(os.getenv("FALLBACK_FIRST_TOKEN_TIMEOUT_S", "15"))
 LLM_STREAM_IDLE_TIMEOUT_S = float(os.getenv("LLM_STREAM_IDLE_TIMEOUT_S", "10"))
 # Time kept for the fallback model (its first token AND its whole answer). The retry is
 # skipped when it would leave the fallback less than this. Without it a slow main model and
@@ -238,13 +245,16 @@ async def open_stream_with_retry(
         open_stream: Callable[[str, float], Awaitable[AsyncIterator[str]]], *,
         model: str, fallback_model: Optional[str], first_token_timeout_s: float,
         reserve_s: float, budget: Budget,
+        fallback_first_token_timeout_s: Optional[float] = None,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         rand: Callable[[], float] = random.random) -> OpenedStream:
     """Open a streamed answer by the policy above.
 
     open_stream(model, time_left_s) starts ONE request and returns its text chunks. An
-    attempt must deliver its first token within min(first_token_timeout_s, time left);
-    a timeout, 429, 503 or 504 before that moves on to the retry, then the fallback.
+    attempt must deliver its first token within min(its limit, time left): main and retry
+    use first_token_timeout_s, the fallback fallback_first_token_timeout_s (the same limit
+    when None). A timeout, 429, 503 or 504 before that moves on to the retry, then the
+    fallback.
     With a fallback model, the retry only runs if it would still leave the fallback
     reserve_s seconds. Raises the original error if it isn't retryable, else ModelBusy.
     """
@@ -267,11 +277,14 @@ async def open_stream_with_retry(
         if time_left < MIN_ATTEMPT_S:
             break
 
+        limit = first_token_timeout_s
+        if label == "fallback" and fallback_first_token_timeout_s is not None:
+            limit = fallback_first_token_timeout_s
         attempt = Attempt("llm", label, model=use_model)
         budget.attempts.append(attempt)
         chunks = None
         try:
-            async with asyncio.timeout(min(first_token_timeout_s, time_left)):
+            async with asyncio.timeout(min(limit, time_left)):
                 chunks = await open_stream(use_model, time_left)
                 first = await _first_text(chunks)
         except Exception as e:

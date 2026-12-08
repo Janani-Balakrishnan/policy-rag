@@ -256,6 +256,39 @@ def test_a_hanging_model_times_out_and_its_connection_is_closed(hanging_server, 
     assert len(conns) == 3 and all(_closed_by_client(c) for c in conns)
 
 
+def _hang_everywhere(fallback_limit):
+    """Main, retry and fallback all stay silent; returns each attempt's (label, status, ms)."""
+    async def silent(model, left):
+        await asyncio.Event().wait()             # never returns; only the timeout ends it
+
+    budget = Budget()
+
+    async def run():
+        await gemini_retry.open_stream_with_retry(
+            silent, model="main-model", fallback_model="fallback-model",
+            first_token_timeout_s=0.2, fallback_first_token_timeout_s=fallback_limit,
+            reserve_s=0, budget=budget, sleep=lambda s: asyncio.sleep(0))
+
+    with pytest.raises(ModelBusy):
+        asyncio.run(run())
+    return [(a.label, a.model, a.status, a.ms) for a in budget.attempts]
+
+
+def test_the_fallback_waits_for_its_first_token_by_its_own_limit():
+    """Main and retry give up at their 0.2 s; the fallback gets its own, longer 0.6 s."""
+    (main, retry, fallback) = _hang_everywhere(fallback_limit=0.6)
+    assert [a[:3] for a in (main, retry, fallback)] == [
+        ("main", "main-model", "timeout"), ("retry", "main-model", "timeout"),
+        ("fallback", "fallback-model", "timeout")]
+    assert 150 <= main[3] < 450 and 150 <= retry[3] < 450
+    assert 550 <= fallback[3] < 900
+
+
+def test_without_a_fallback_limit_the_fallback_uses_the_main_one():
+    attempts = _hang_everywhere(fallback_limit=None)
+    assert all(150 <= ms < 450 for _, _, _, ms in attempts)
+
+
 def test_timeouts_from_the_sdks_http_library_are_recognised():
     """google-genai 3.x raises httpx2 errors, which are not httpx subclasses."""
     import httpx

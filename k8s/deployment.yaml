@@ -50,6 +50,10 @@ spec:
               value: "gemini-3.1-flash-lite"
             - name: FALLBACK_THINKING_LEVEL        # empty = model default, as evaluated
               value: ""
+            - name: LLM_FIRST_TOKEN_TIMEOUT_S      # main model: TTFT p95 2.0 s (eval/report.md)
+              value: "6"
+            - name: FALLBACK_FIRST_TOKEN_TIMEOUT_S # fallback: TTFT median 3.8 s
+              value: "15"
             # LangSmith tracing (app/tracing.py). Without the key in the Secret it stays off.
             - name: LANGSMITH_TRACING
               value: "true"

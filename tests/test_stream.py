@@ -150,6 +150,7 @@ def test_injected_instructions_reach_the_model_only_inside_their_source(client, 
 @pytest.fixture
 def fast_timeouts(monkeypatch):
     monkeypatch.setattr(gemini_retry, "LLM_FIRST_TOKEN_TIMEOUT_S", 0.3)
+    monkeypatch.setattr(gemini_retry, "FALLBACK_FIRST_TOKEN_TIMEOUT_S", 0.3)
     monkeypatch.setattr(gemini_retry, "LLM_STREAM_IDLE_TIMEOUT_S", 0.3)
     monkeypatch.setattr(gemini_retry, "LLM_FALLBACK_RESERVE_S", 0)
 
@@ -164,6 +165,21 @@ def test_first_token_timeout_goes_to_retry_then_fallback(client, use_llm, leave_
     assert re.fullmatch(r"main:timeout:\d+ms,retry:timeout:\d+ms,fallback:200:\d+ms",
                         done["llm_calls"])
     assert llm.closed == llm.opened                       # the silent stream was closed
+
+
+def test_each_model_gets_its_own_first_token_limit(client, use_llm, leave_docs,
+                                                  fast_timeouts, monkeypatch, caplog):
+    """/ask/stream passes FALLBACK_FIRST_TOKEN_TIMEOUT_S through: main and retry give up at
+    0.3 s, the silent fallback only at 0.8 s."""
+    monkeypatch.setattr(gemini_retry, "FALLBACK_FIRST_TOKEN_TIMEOUT_S", 0.8)
+    caplog.set_level("INFO", logger="policy_rag.ask")
+    use_llm(HANG, HANG, HANG)
+    events = stream(client)
+    assert events[-1] == ("error", {"message": answer.BUSY_MESSAGE, "retryable": True})
+    calls = re.search(r"llm_calls=(\S+)", ask_log(caplog)).group(1)
+    ms = [int(m) for m in re.findall(r"(?:main|retry|fallback):timeout:(\d+)ms", calls)]
+    assert len(ms) == 3, calls
+    assert ms[0] < 600 and ms[1] < 600 and 700 <= ms[2] < 1200, calls
 
 
 def test_503_before_the_first_token_is_retried(client, use_llm, leave_docs):

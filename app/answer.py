@@ -136,6 +136,7 @@ async def answer_events(question: str, prepared: Prepared, budget: Budget, trace
                 lambda m, left: open_stream(m, prompt, left),
                 model=model, fallback_model=fallback_model,
                 first_token_timeout_s=gemini_retry.LLM_FIRST_TOKEN_TIMEOUT_S,
+                fallback_first_token_timeout_s=gemini_retry.FALLBACK_FIRST_TOKEN_TIMEOUT_S,
                 reserve_s=gemini_retry.LLM_FALLBACK_RESERVE_S, budget=budget)
         trace.model = opened.model
         trace.timings_ms["llm_first_token"] = _ms_since(start)
