@@ -20,10 +20,12 @@ Documents and chunks live in PostgreSQL (app/db.py); retrieval is in app/retriev
 import asyncio
 import hashlib
 import logging
+import math
 import os
 import time
 from contextlib import asynccontextmanager
-from typing import AsyncIterator, List, Tuple
+from dataclasses import dataclass, field
+from typing import AsyncIterator, List, Optional, Tuple
 
 import numpy as np
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
@@ -33,7 +35,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import db, embedding_rules, pii, rerank, retrieval, roles
+from app import db, embedding_rules, gemini_retry, pii, rerank, retrieval, roles
+from app.gemini_retry import Budget, ModelBusy
 from app.ingest import ingest_document
 
 # Without this, INFO messages from the app's own loggers would go nowhere under uvicorn.
@@ -50,12 +53,9 @@ TOP_K = int(os.getenv("RAG_TOP_K", "5"))
 # not judge keyword-only candidates, which have no similarity.)
 MIN_RERANK_SCORE = float(os.getenv("RAG_MIN_RERANK_SCORE", "0.0"))
 CHAT_MODEL = os.getenv("CHAT_MODEL", "gemini-3.8-flash")
-# Used only when the main chat model is overloaded (429/503) after the SDK's own retries.
-# Set to "" to disable.
+# Tried once when the main chat model still fails (429/503/timeout) after its retry.
+# Set to "" to disable. Timeouts, retries and the deadline: app/gemini_retry.py.
 CHAT_FALLBACK_MODEL = os.getenv("CHAT_FALLBACK_MODEL", "gemini-3.1-flash-lite")
-
-# Errors worth retrying on another model: rate limit, overloaded, server error.
-TRANSIENT_CODES = {429, 500, 503}
 
 NOT_FOUND_TOKEN = "NOT_FOUND"
 NOT_FOUND_MESSAGE = (
@@ -97,19 +97,22 @@ async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
         yield session
 
 
+@app.exception_handler(ModelBusy)
+def model_busy_handler(request: Request, exc: ModelBusy):
+    """Every attempt failed with 429/503/timeout, or the /ask deadline ran out: tell the
+    client to come back later. A short fixed message: no stack trace, no upstream details."""
+    return JSONResponse(status_code=503,
+                        headers={"Retry-After": str(gemini_retry.RETRY_AFTER_S)},
+                        content={"detail": "The model is busy, please try again"})
+
+
 @app.exception_handler(genai_errors.APIError)
 def gemini_error_handler(request: Request, exc: genai_errors.APIError):
-    """Turn Gemini failures into a clear 503 instead of a bare 500."""
-    retry = exc.code in TRANSIENT_CODES
-    return JSONResponse(
-        status_code=503,
-        headers={"Retry-After": "10"} if retry else None,
-        content={
-            "detail": "The language model is temporarily unavailable. Please retry."
-            if retry else "The language model request failed.",
-            "upstream_status": exc.code,
-        },
-    )
+    """A Gemini error that retrying won't fix (400, 401, 403, 404...): still a 503, since
+    the problem is upstream, but WITHOUT Retry-After, because waiting won't help."""
+    return JSONResponse(status_code=503,
+                        content={"detail": "The language model request failed.",
+                                 "upstream_status": exc.code})
 
 # ---------------------------------------------------------------- Gemini calls
 _client = None
@@ -132,7 +135,19 @@ def normalise(m: np.ndarray) -> np.ndarray:
     return m / norms
 
 
-def embed(texts: List[str], task_type: str) -> np.ndarray:
+def _timeout(seconds: float):
+    """Per-request HTTP options. The SDK takes the timeout in MILLISECONDS (never 0, which
+    it would read as "no timeout") and also sends it to Google as X-Server-Timeout. Google
+    rejects a server deadline under 10 s with a 400, which would end the request at once
+    when the /ask deadline has cut an attempt short. So the header gets at least 10 s, and
+    the client-side timeout still stops the request at the shorter limit."""
+    from google.genai import types
+    server_s = max(gemini_retry.SERVER_MIN_DEADLINE_S, math.ceil(seconds))
+    return types.HttpOptions(timeout=max(1, int(seconds * 1000)),
+                             headers={"X-Server-Timeout": str(server_s)})
+
+
+def embed(texts: List[str], task_type: str, budget: Optional[Budget] = None) -> np.ndarray:
     """Embed texts with Gemini. task_type: RETRIEVAL_DOCUMENT or RETRIEVAL_QUERY.
 
     Callers pass text already formatted for the model (embedding_rules: document() for
@@ -146,38 +161,50 @@ def embed(texts: List[str], task_type: str) -> np.ndarray:
     of strings is read as the parts of ONE input and comes back as ONE combined vector.
     One Content per text gives one vector per text. /ask uses this same path.
 
+    Timeout EMBED_TIMEOUT_S and one retry (app/gemini_retry.py), but NO fallback model:
+    another model's vectors would not be comparable with the stored ones.
+    budget: the request's deadline and attempt log; None (the CLI) means no deadline.
     """
     from google.genai import types
     rules = embedding_rules.current()
-    result = _gemini().models.embed_content(
-        model=embedding_rules.EMBED_MODEL,
-        contents=[types.Content(parts=[types.Part(text=t)]) for t in texts],
-        # Ask for exactly the length of the pgvector column, so they can't drift apart.
-        config=types.EmbedContentConfig(
-            task_type=task_type if rules.send_task_type else None,
-            output_dimensionality=db.EMBED_DIM),
-    )
+    contents = [types.Content(parts=[types.Part(text=t)]) for t in texts]
+
+    def one_request(model: str, timeout_s: float):
+        return _gemini().models.embed_content(
+            model=model,
+            contents=contents,
+            # Ask for exactly the length of the pgvector column, so they can't drift apart.
+            config=types.EmbedContentConfig(
+                task_type=task_type if rules.send_task_type else None,
+                output_dimensionality=db.EMBED_DIM,
+                http_options=_timeout(timeout_s)),
+        )
+
+    result = gemini_retry.call_with_retry(
+        one_request, stage="embed", model=embedding_rules.EMBED_MODEL, fallback_model=None,
+        timeout_s=gemini_retry.EMBED_TIMEOUT_S, budget=budget or Budget())
     return normalise(np.array([e.values for e in result.embeddings], dtype=np.float32))
 
 
-def _generate_with(model: str, prompt: str) -> str:
+def _generate_with(model: str, prompt: str, timeout_s: float) -> str:
+    """ONE request to one model, with a timeout."""
     from google.genai import types
     response = _gemini().models.generate_content(
         model=model,
         contents=prompt,
-        config=types.GenerateContentConfig(temperature=0.2, max_output_tokens=1024),
+        config=types.GenerateContentConfig(temperature=0.2, max_output_tokens=1024,
+                                           http_options=_timeout(timeout_s)),
     )
     return (response.text or "").strip()
 
 
-def generate(prompt: str) -> str:
-    """Call the chat model; if it's overloaded, try the fallback model once."""
-    try:
-        return _generate_with(CHAT_MODEL, prompt)
-    except genai_errors.APIError as e:
-        if e.code not in TRANSIENT_CODES or not CHAT_FALLBACK_MODEL:
-            raise
-        return _generate_with(CHAT_FALLBACK_MODEL, prompt)
+def generate(prompt: str, budget: Optional[Budget] = None) -> str:
+    """Call the chat model: timeout LLM_TIMEOUT_S, one retry on 429/503/timeout, then the
+    fallback model once, all within the budget's deadline (app/gemini_retry.py)."""
+    return gemini_retry.call_with_retry(
+        lambda model, timeout_s: _generate_with(model, prompt, timeout_s),
+        stage="llm", model=CHAT_MODEL, fallback_model=CHAT_FALLBACK_MODEL or None,
+        timeout_s=gemini_retry.LLM_TIMEOUT_S, budget=budget or Budget())
 
 
 # ---------------------------------------------------------------- helpers
@@ -237,51 +264,79 @@ def caller_tags(x_user_role: str = Header(default=roles.DEFAULT_ROLE)) -> Tuple[
         raise HTTPException(status_code=400, detail=str(e))
 
 
-def embed_query(question: str) -> np.ndarray:
+def embed_query(question: str, budget: Optional[Budget] = None) -> np.ndarray:
     """The question as the embedding model wants it (prefixed for gemini-embedding-2)."""
-    return embed([embedding_rules.current().query(question)], "RETRIEVAL_QUERY")[0]
+    return embed([embedding_rules.current().query(question)], "RETRIEVAL_QUERY", budget)[0]
 
 
 def rerank_scores(question: str, texts: List[str]) -> List[float]:
     return rerank.rerank(question, texts)
 
 
-async def run_retrieval(session: AsyncSession, question: str,
-                        tags: Tuple[str, ...]) -> retrieval.Retrieval:
+async def run_retrieval(session: AsyncSession, question: str, tags: Tuple[str, ...],
+                        budget: Budget) -> retrieval.Retrieval:
     # embed_query / rerank_scores are looked up when called, so tests can replace them.
     return await retrieval.retrieve(session, question, tags,
-                                    embed_query=lambda q: embed_query(q),
+                                    embed_query=lambda q: embed_query(q, budget),
                                     rerank=lambda q, t: rerank_scores(q, t))
 
 
-def log_timings(timings_ms: dict, candidates: int, passed: int) -> None:
-    """Per-stage latency of one /ask, in ms. Numbers only: never the question or any text."""
-    stages = " ".join(f"{k}={timings_ms[k]}" for k in ("embed", "vector", "keyword", "rerank", "llm")
-                      if k in timings_ms)
-    log.info("ask timings_ms %s candidates=%d passed=%d", stages, candidates, passed)
+@dataclass
+class AskTrace:
+    """What one /ask logs, filled in as it goes, so a failure still logs what happened."""
+    timings_ms: dict = field(default_factory=dict)
+    candidates: int = 0
+    passed: int = 0
+
+
+def log_timings(trace: AskTrace, budget: Budget) -> None:
+    """Per-stage latency of one /ask in ms, and every Gemini attempt as label:status:ms
+    (e.g. llm_calls=main:503:1204ms,retry:200:850ms). Never the question or any text."""
+    t = trace.timings_ms
+    stages = " ".join(f"{k}={t[k]}" for k in ("embed", "vector", "keyword", "rerank", "llm")
+                      if k in t)
+    log.info("ask timings_ms %s candidates=%d passed=%d embed_calls=%s llm_calls=%s",
+             stages, trace.candidates, trace.passed,
+             budget.describe("embed"), budget.describe("llm"))
 
 
 @app.post("/ask")
 async def ask(req: AskRequest, session: AsyncSession = Depends(get_session),
               tags: Tuple[str, ...] = Depends(caller_tags)):
-    result = await run_retrieval(session, req.question, tags)
+    budget = Budget(gemini_retry.ASK_DEADLINE_S)
+    trace = AskTrace()
+    try:
+        # The hard cap. Each Gemini attempt's timeout is already cut to the time left, so
+        # this should only fire if something else is slow (database, reranker) or an HTTP
+        # read overruns. A worker thread can't be stopped: it ends at its own timeout, but
+        # the client gets its 503 now.
+        async with asyncio.timeout(budget.deadline_s):
+            return await answer_question(req.question, session, tags, budget, trace)
+    except TimeoutError:
+        raise ModelBusy("ask deadline", budget.attempts) from None
+    finally:                     # logged on every outcome, including a 503
+        log_timings(trace, budget)
+
+
+async def answer_question(question: str, session: AsyncSession, tags: Tuple[str, ...],
+                          budget: Budget, trace: AskTrace) -> dict:
+    result = await run_retrieval(session, question, tags, budget)
     top = result.candidates[:TOP_K]
     hits = [c for c in top if c.rerank_score >= MIN_RERANK_SCORE]
     scores = [round(c.rerank_score, 3) for c in top]        # returned every time, to calibrate
-    timings = result.timings_ms
+    trace.timings_ms.update(result.timings_ms)
+    trace.candidates, trace.passed = len(result.candidates), len(hits)
 
     # Check 1: nothing relevant enough after reranking -> fixed reply, LLM not called
     if not hits:
-        log_timings(timings, len(result.candidates), 0)
         return {"answer": NOT_FOUND_MESSAGE, "sources": [], "scores": scores,
                 "grounded": False, "reason": "below_threshold"}
 
     start = time.perf_counter()
     try:
-        answer = await asyncio.to_thread(generate, build_prompt(req.question, hits))
-    finally:                                # logged even when Gemini fails (-> 503 below)
-        timings["llm"] = round((time.perf_counter() - start) * 1000, 1)
-        log_timings(timings, len(result.candidates), len(hits))
+        answer = await asyncio.to_thread(generate, build_prompt(question, hits), budget)
+    finally:                     # recorded even when Gemini fails
+        trace.timings_ms["llm"] = round((time.perf_counter() - start) * 1000, 1)
 
     # Check 2: chunks passed the threshold but don't contain the answer
     if answer.strip() == NOT_FOUND_TOKEN:
@@ -316,7 +371,8 @@ class SearchRequest(BaseModel):
 async def search(req: SearchRequest, session: AsyncSession = Depends(get_session),
                  tags: Tuple[str, ...] = Depends(caller_tags)):
     """What /ask would retrieve, with every score; never calls the LLM."""
-    result = await run_retrieval(session, req.question, tags)
+    budget = Budget(gemini_retry.ASK_DEADLINE_S)
+    result = await run_retrieval(session, req.question, tags, budget)
     candidates = result.candidates_as_dicts()
     for position, c in enumerate(candidates, start=1):
         c["rerank_position"] = position
@@ -325,7 +381,8 @@ async def search(req: SearchRequest, session: AsyncSession = Depends(get_session
     return {"question": req.question, "role_tags": list(tags),
             "top_k": TOP_K, "min_rerank_score": MIN_RERANK_SCORE,
             "rerank_max_tokens": rerank.MAX_TOKENS,
-            "timings_ms": result.timings_ms, "candidates": candidates}
+            "timings_ms": result.timings_ms, "embed_calls": budget.describe("embed"),
+            "candidates": candidates}
 
 
 @app.get("/healthz")

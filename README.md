@@ -53,7 +53,7 @@ Other details:
   prefix and the `task_type` field instead. An unknown model stops the API and the CLI at
   startup. Changing the model or a template changes every vector: re-ingest with `--force`.
 - Temperature 0.2; document text wrapped in delimiters and treated as data (prompt-injection defence)
-- Models (env vars): `EMBED_MODEL` (gemini-embedding-2), `CHAT_MODEL` (gemini-3.8-flash), `CHAT_FALLBACK_MODEL` (gemini-3.1-flash-lite, used when the main model is overloaded)
+- Models (env vars): `EMBED_MODEL` (gemini-embedding-2), `CHAT_MODEL` (gemini-3.8-flash), `CHAT_FALLBACK_MODEL` (gemini-3.1-flash-lite, used when the main model keeps failing)
 - Embedding length `EMBED_DIM` (default 768) is both the pgvector column size and the
   `output_dimensionality` requested from Gemini. Shortened embeddings are normalised to length 1
   in `embed()`. Changing `EMBED_DIM` needs a new `chunks` table and a re-ingest; the app refuses
@@ -61,7 +61,19 @@ Other details:
 - Search uses an HNSW index (`vector_cosine_ops`, m=16, ef_construction=64): approximate
   nearest neighbours, much faster than a full scan on large tables, with occasional misses.
   On small tables Postgres may still choose a plain scan, which is correct and fine.
-- Gemini errors return a clean 503 with `Retry-After` instead of a 500
+- **Timeouts, retry, fallback, deadline** (`app/gemini_retry.py`):
+  - every Gemini request has an HTTP timeout: `EMBED_TIMEOUT_S` (10) and `LLM_TIMEOUT_S` (30);
+  - on 429, 503 or a timeout: one retry on the same model after 0.5-1 s (exponential backoff
+    with jitter). 400/401/403 and other errors are never retried;
+  - the chat model then falls back to `CHAT_FALLBACK_MODEL` once. Embeddings never fall back:
+    another model's vectors can't be compared with the stored ones;
+  - the whole `/ask` is capped at `ASK_DEADLINE_S` (45): each attempt's timeout is cut to the
+    time left, no attempt starts with under 1 s left, and `asyncio.timeout` is the hard cap;
+  - when everything fails: 503 `{"detail": "The model is busy, please try again"}` with
+    `Retry-After: 10`. A non-retryable Gemini error is a 503 without `Retry-After`.
+  - the timing log line records every attempt, e.g. `llm_calls=main:503:1204ms,retry:200:850ms`.
+  - google-genai 3.x sends requests with `httpx2`, whose timeout errors are not `httpx`
+    subclasses; both are recognised.
 - `/ask` always returns the top-k `scores`, and a `reason` (`below_threshold` or `model_not_found`) when not found
 
 > **`RAG_MIN_RERANK_SCORE` (0.0) is provisional.** Scores are raw logits: clearly unrelated
@@ -121,6 +133,7 @@ app/retrieval.py      hybrid search: keyword query, RRF, retrieve() with stage t
 app/rerank.py         cross-encoder reranker (fastembed), loaded once
 app/reranker_model.py pinned reranker files: commit + sha256, fetched at build time
 app/roles.py          role -> visible document tags (X-User-Role stand-in for auth)
+app/gemini_retry.py   Gemini timeouts, one retry, fallback model, /ask deadline
 app/pii_allowlist.json  text that must survive redaction (config, not code)
 sample_docs/          fictional policy PDFs + manifest.json (filename -> allowed_roles)
 tests/conftest.py     test database setup (real Postgres, database `policy_rag_test`)
@@ -130,6 +143,7 @@ tests/test_pii.py     redaction tests (real Presidio + spaCy)
 tests/test_embedding_rules.py  prefix rules per model
 tests/test_retrieval.py  keyword query, RRF, role filtering in both searches, concurrency
 tests/test_rerank.py     pinned-model checks + a smoke test with the real model
+tests/test_gemini_retry.py  retry policy with fakes + the real SDK against a server that hangs
 tests/test_ingest.py  extraction, chunking, manifest and full-pipeline tests on the sample PDFs
 docker-compose.yml    PostgreSQL 16 + pgvector, and the API
 db/init/              SQL run once when the database volume is created
@@ -156,7 +170,7 @@ Tests need only the database container (they use a separate database, `policy_ra
 python -m venv .venv; .venv\Scripts\activate
 pip install -r requirements.txt
 docker compose up -d db
-python -m pytest -q                                    # 141 passed (DB tests skip if Postgres is down)
+python -m pytest -q                                    # 167 passed (DB tests skip if Postgres is down)
 ```
 
 To run the API outside Docker (e.g. with `--reload`), set the variables in your shell and use
