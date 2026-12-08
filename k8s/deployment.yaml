@@ -32,10 +32,16 @@ spec:
                 secretKeyRef:      # key comes from a Secret, never hard-coded
                   name: rag-secrets
                   key: gemini-api-key
-            - name: RAG_MIN_RERANK_SCORE           # provisional; calibrated in Step 5
+            # Not-found gate: rerank OR vector. Provisional: 32 golden questions (Step 5);
+            # the vector value sits in a 0.006 gap between answerable and unanswerable.
+            - name: RAG_MIN_RERANK_SCORE
               value: "0.0"
+            - name: RAG_MIN_VECTOR_SIMILARITY
+              value: "0.674"
             - name: RERANK_THREADS                 # = limits.cpu below; more would compete for it
               value: "1"
+            - name: RERANK_CANDIDATES              # chunks the cross-encoder scores (Step 5 eval)
+              value: "15"
           resources:
             requests:              # what the scheduler reserves; HPA % is measured against this
               cpu: "250m"

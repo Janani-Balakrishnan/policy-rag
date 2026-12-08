@@ -19,12 +19,16 @@ Includes Docker Compose for local runs and Kubernetes manifests (Deployment with
      `NTPL-LT-2027-0381` are indexed whole and in parts and match exactly (`CFG-ENG-02` doesn't).
    - The query embedding (Gemini) and the keyword search run at the same time.
 3. **Reciprocal rank fusion:** each chunk scores `Σ 1/(60 + rank)` over the lists it is in; the
-   top 20 go on. Uses ranks only, so cosine and `ts_rank_cd` scales never need comparing.
+   top 15 go on (`RERANK_CANDIDATES`: same recall as 20 in the Step 5 eval, ~25% less rerank time). Uses ranks only, so cosine and `ts_rank_cd` scales never need comparing.
 4. **Rerank:** a cross-encoder (`ms-marco-MiniLM-L-6-v2` via fastembed/ONNX) reads the question
    and each chunk together and scores relevance; chunks are cut to 512 tokens. Top 5 are kept.
-5. **Threshold check (before the LLM):** only reranked chunks scoring ≥ `RAG_MIN_RERANK_SCORE`
-   are used. If none pass, the fixed not-found reply is returned and **the LLM is never called**.
-6. **Grounded prompt** (`app/prompting.py`): the passing chunks become sources `S1..Sn` (best
+5. **Not-found gate (before the LLM, `app/answer.py`):** answer if the best rerank score ≥
+   `RAG_MIN_RERANK_SCORE` (0.0) **or** the best vector similarity ≥ `RAG_MIN_VECTOR_SIMILARITY`
+   (0.674). If both fail, the fixed not-found reply is returned and **the LLM is never called**.
+   If it passes, all top-k chunks are sent, unfiltered: the scores decide *whether* to answer,
+   the reranker's order decides *what* the model sees. `done` and the log line say which side
+   decided: `gate` = `rerank`, `vector`, `both` or `both_failed`.
+6. **Grounded prompt** (`app/prompting.py`): the top-k chunks become sources `S1..Sn` (best
    first), each wrapped as `<source id="S1" file="..." page="2">...</source>` inside one
    `<context>` block. Rules: answer only from the sources, cite every claim as `[S1]`, reply
    exactly `NOT_FOUND` if the answer isn't there, and treat source text as data, never as
@@ -38,7 +42,7 @@ Includes Docker Compose for local runs and Kubernetes manifests (Deployment with
    |---|---|
    | `sources` | `[{id, filename, page}]` sent to the model, before any text (`[]` on not-found) |
    | `token` | `{"text": "..."}` |
-   | `done` | `answer`, `grounded`, `reason`, `citations`, `model`, `timings_ms`, `llm_calls` |
+   | `done` | `answer`, `grounded`, `reason`, `gate`, `citations`, `model`, `timings_ms`, `llm_calls` |
    | `error` | `{"message", "retryable", "partial"}`: short and safe, never a stack trace |
 
    - **NOT_FOUND is never shown:** the start of the answer is held back while it could still be
@@ -128,15 +132,21 @@ Other details:
   The fallback's own first-token limit is still 15 s; the rest is for streaming its answer.
   - google-genai 3.x sends requests with `httpx2`, whose timeout errors are not `httpx`
     subclasses; both are recognised.
-- `/ask` always returns the top-k `scores` and a `reason` (`below_threshold`, `model_not_found`, or `null` for an answer)
+- `/ask` always returns the top-k `scores`, the `gate` decision and a `reason` (`below_threshold`, `model_not_found`, or `null` for an answer)
 
-> **`RAG_MIN_RERANK_SCORE` (0.0) is provisional.** Scores are raw logits: clearly unrelated
-> pairs score about -10, clearly relevant ones above +5. Step 5 calibrates it with the real
-> policy PDFs and 30 evaluation questions (the old cosine threshold, 0.65, is gone: keyword-only
-> candidates have no similarity, and it was measured on broken data anyway).
+> **Both gate thresholds are provisional.** They were calibrated in Step 5 (`python -m eval.run
+> calibrate`, tables in `eval/results/calibration.md`) on only 32 golden questions and evaluated
+> on the same ones, so the results are optimistic. Rule: the lowest false-answer rate with
+> false not-found ≤ 10%. Of three gates (rerank only, vector only, either), "either" won:
+> false not-found 2/23 (9%), false answer 3/9 (33%, Wilson 95% 12–65%). The rerank-only gate
+> at 0.0 wrongly said "not found" for 9/23 (every casual paraphrase). The vector value is
+> **fragile**: it sits in a 0.006 gap (answerable 0.671, unanswerable 0.677); any rerank value
+> from -1.46 to 2.50 gave the same result. Re-calibrate after changing the embedding model,
+> the reranker or the documents.
 
-**Calibrating the threshold:** with `/search` enabled, ask ~10 questions the documents answer
-and ~10 they don't, and look at the `rerank_score`s. Pick a threshold between the two groups.
+**Re-calibrating:** run `python -m eval.run retrieval` then `python -m eval.run calibrate`
+(no LLM calls; one embedding request for uncached questions). With `/search` enabled you can
+also see `rerank_score`, `top_vector_similarity` and `gate` for any single question.
 
 **Reranker model, pinned:** fastembed always downloads the latest commit of a model repo, so
 `app/reranker_model.py` downloads the files at a fixed commit and checks the weights' sha256;
@@ -313,12 +323,34 @@ kubectl port-forward svc/rag-api 8000:80         # then use localhost:8000 as ab
 - **Requests / limits:** reserved resources / hard ceiling (memory over limit → container killed).
 - **ConfigMap / Secret:** non-sensitive config / credentials, injected as env vars or files.
 
-## Known limitation (good interview point)
+## Known limitations (good interview points)
 
-Reranking costs about 2.5 s per question for 20 candidates on Docker Desktop with 2 CPUs
+Reranking costs about 2 s per question for 15 candidates on Docker Desktop with 2 CPUs
 (time grows with candidates x chunk length; see `RERANK_CANDIDATES`). Ingestion also runs
 **inside the API process**: a large PDF ties up a worker (spaCy + Gemini calls)
 while it is processed, and every API pod carries the ~1 GB spaCy model. In production, ingestion
 would move to a separate worker fed by a queue, so API pods stay small and the HPA can scale them
 on query load alone. The schema is also created with `create_all` (no migrations yet); Alembic
 would be the next step before the tables change again.
+
+**Retrieval quality on this corpus** (Step 5 eval, 23 answerable golden questions; `eval/`):
+
+- **Vector-only retrieval scored best** here (hit@5 1.00, MRR 0.97) ahead of hybrid + rerank
+  (0.96, 0.94). The corpus is tiny (37 chunks; an `all` user sees 33), so 15 candidates are
+  almost half of it and a plain nearest-neighbour search is hard to beat. This says nothing
+  about a large corpus, where keyword search (exact codes) and the reranker earn their cost.
+- **The reranker demotes g22** ("within how many days must the full and final settlement be
+  completed?"): vector search ranks the right chunk (Compensation p.3) 3rd, but the
+  cross-encoder prefers the IT and Leave "separation" chunks and pushes it out of the top 5.
+- **Long multi-part questions get low rerank scores.** "I'm resigning: what happens to my
+  laptop, my leave and my insurance?" (g19) retrieves the right pages, yet every candidate
+  scores below 0, because each chunk answers only one part. A score threshold then reads
+  it as "not found".
+- **The reranker was trained on web search queries** (MS MARCO) and scores casual
+  paraphrases very low: "I already have diabetes, will the plan pay straight away?" (g18)
+  gets -10.5 for the right chunk, the same as unrelated text. This is why the not-found gate
+  also accepts a high vector similarity.
+- **Future improvement: a stronger reranker.** Evaluate a larger or multilingual cross-encoder
+  (or an LLM-based reranker) on the golden set; the eval scripts make the comparison cheap.
+- **Future improvement: query decomposition.** Split a multi-part question into sub-questions,
+  retrieve and rerank each, and merge the results before answering. Not built yet.

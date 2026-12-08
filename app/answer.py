@@ -45,6 +45,7 @@ class AskTrace:
     stream: str = "-"                  # ok, not_found, busy, failed, interrupted,
                                        # idle_timeout, deadline, client_disconnected
     invalid_citations: int = 0
+    gate: str = "-"                    # rerank, vector, both, both_failed (see prepare)
 
 
 @dataclass
@@ -52,15 +53,45 @@ class Prepared:
     hits: List[Candidate]              # what goes to the model, best first
     scores: List[float]                # rerank scores of the top-k, for calibration
     sources: List[Dict]                # S1..Sn, same order as hits
+    gate: str = "-"
 
 
-def prepare(result: Retrieval, top_k: int, min_score: float, trace: AskTrace) -> Prepared:
+def gate_decision(result: Retrieval, top_k: int, min_score: float,
+                  min_similarity: float) -> str:
+    """The not-found gate (Step 5, option c): answer if EITHER signal is strong enough.
+
+        rerank  the best cross-encoder score in the top k >= min_score
+        vector  the best cosine similarity of the vector search >= min_similarity
+
+    Returns which side passed: "rerank", "vector", "both", or "both_failed" (not found).
+    Either alone was worse on the golden set: the cross-encoder scores casual paraphrases
+    very low (wrongly "not found"), and vector similarities of answerable and unanswerable
+    questions overlap. Nothing to send (no candidates) is always "both_failed".
+    """
     top = result.candidates[:top_k]
-    hits = [c for c in top if c.rerank_score >= min_score]
+    if not top:
+        return "both_failed"
+    rerank_ok = top[0].rerank_score >= min_score          # candidates are sorted best first
+    similarity = result.top_vector_similarity
+    vector_ok = similarity is not None and similarity >= min_similarity
+    if rerank_ok and vector_ok:
+        return "both"
+    return "rerank" if rerank_ok else "vector" if vector_ok else "both_failed"
+
+
+def prepare(result: Retrieval, top_k: int, min_score: float, min_similarity: float,
+            trace: AskTrace) -> Prepared:
+    """The top k reranked chunks if the gate passes, else none. When it passes, all top k
+    go to the model, unfiltered: the scores decide WHETHER to answer, the reranker's
+    order decides WHAT the model sees. (Filtering each chunk by score, as before, dropped
+    weak but correct chunks, e.g. the second document of a cross-document question.)"""
+    top = result.candidates[:top_k]
+    gate = gate_decision(result, top_k, min_score, min_similarity)
+    hits = [] if gate == "both_failed" else top
     trace.timings_ms.update(result.timings_ms)
-    trace.candidates, trace.passed = len(result.candidates), len(hits)
+    trace.candidates, trace.passed, trace.gate = len(result.candidates), len(hits), gate
     return Prepared(hits=hits, scores=[round(c.rerank_score, 3) for c in top],
-                    sources=prompting.sources_for(hits))
+                    sources=prompting.sources_for(hits), gate=gate)
 
 
 def not_found(reason: str) -> Dict:
@@ -167,7 +198,8 @@ def _error_after(shown: List[str]) -> Dict:
 
 
 def _done(body: Dict, trace: AskTrace, budget: Budget) -> Dict:
-    return {**body, "model": trace.model, "timings_ms": dict(trace.timings_ms),
+    return {**body, "gate": trace.gate, "model": trace.model,
+            "timings_ms": dict(trace.timings_ms),
             "llm_calls": budget.describe("llm")}
 
 
@@ -182,8 +214,8 @@ def log_trace(trace: AskTrace, budget: Budget, endpoint: str) -> None:
     stages = " ".join(f"{k}={t[k]}" for k in
                       ("embed", "vector", "keyword", "rerank", "llm_first_token", "llm")
                       if k in t)
-    log.info("%s timings_ms %s candidates=%d passed=%d embed_calls=%s llm_calls=%s "
+    log.info("%s timings_ms %s candidates=%d passed=%d gate=%s embed_calls=%s llm_calls=%s "
              "model=%s stream=%s tokens=%d invalid_citations=%d",
-             endpoint, stages, trace.candidates, trace.passed, budget.describe("embed"),
+             endpoint, stages, trace.candidates, trace.passed, trace.gate, budget.describe("embed"),
              budget.describe("llm"), trace.model or "-", trace.stream, trace.tokens_sent,
              trace.invalid_citations)

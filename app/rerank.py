@@ -3,7 +3,7 @@ Cross-encoder reranking with ms-marco-MiniLM-L-6-v2, run by fastembed (ONNX Runt
 
 A cross-encoder reads the question and one chunk TOGETHER and outputs one relevance score.
 That is more accurate than comparing two separately made embeddings, but needs one model
-run per (question, chunk) pair, so it only reranks the ~20 candidates hybrid search found.
+run per (question, chunk) pair, so it only reranks the ~15 candidates hybrid search found.
 
 Scores are raw logits: unbounded, higher = more relevant. Clearly unrelated pairs score
 around -10; the not-found threshold (RAG_MIN_RERANK_SCORE in main.py) is compared to these.

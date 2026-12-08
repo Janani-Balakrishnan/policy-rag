@@ -3,7 +3,7 @@ Hybrid retrieval: vector search + keyword search, merged with reciprocal rank fu
 then reranked by a cross-encoder.
 
     question ─┬─ embed (Gemini) ── vector search (top SEARCH_K) ─┐
-              └─ keyword search (top SEARCH_K) ──────────────────┴─ RRF ─ top RERANK_CANDIDATES
+              └─ keyword search (top SEARCH_K) ──────────────────┴─ RRF ─ top RERANK_CANDIDATES (15)
                                                                          ─ cross-encoder ─ sorted
 
 Embedding (a network call) and keyword search (a database query) don't depend on each other,
@@ -28,7 +28,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import db
 
 SEARCH_K = int(os.getenv("RAG_SEARCH_K", "20"))                  # per search
-RERANK_CANDIDATES = int(os.getenv("RERANK_CANDIDATES", "20"))    # after fusion
+# Kept after fusion and scored by the cross-encoder. 15: same recall@5 as 20 on the Step 5
+# golden set (0.94; 10 drops to 0.92, losing cross-document pages) at ~25% less rerank time.
+RERANK_CANDIDATES = int(os.getenv("RERANK_CANDIDATES", "15"))
 RRF_K = 60     # the constant from the original RRF paper (Cormack et al., 2009)
 
 # A word or a code: letters/digits, optionally joined by inner hyphens (LV-CL, CFG-ENG-01).
@@ -96,6 +98,9 @@ def rrf(vector_hits: Sequence[db.Hit], keyword_hits: Sequence[db.Hit],
 class Retrieval:
     candidates: List[Candidate]                 # reranked: best first
     timings_ms: Dict[str, float] = field(default_factory=dict)
+    # Best cosine similarity in the vector search (before fusion); None if it found nothing.
+    # One side of the not-found gate (answer.prepare).
+    top_vector_similarity: Optional[float] = None
 
     def candidates_as_dicts(self) -> List[dict]:
         return [asdict(c) for c in self.candidates]
@@ -141,4 +146,5 @@ async def retrieve(session: AsyncSession, question: str, tags: Sequence[str], *,
         candidates.sort(key=lambda c: -c.rerank_score)
     else:
         timings["rerank"] = 0.0
-    return Retrieval(candidates, timings)
+    top_similarity = vector_hits[0].score if vector_hits else None
+    return Retrieval(candidates, timings, top_similarity)

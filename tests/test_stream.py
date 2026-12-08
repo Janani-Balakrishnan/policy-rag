@@ -99,6 +99,7 @@ def test_below_threshold_sends_empty_sources_and_the_fixed_answer(client, use_ll
     done = events[-1][1]
     assert done["answer"] == prompting.NOT_FOUND_MESSAGE
     assert (done["grounded"], done["reason"], done["citations"]) == (False, "below_threshold", [])
+    assert done["gate"] == "both_failed"
     assert llm.models == []
 
 

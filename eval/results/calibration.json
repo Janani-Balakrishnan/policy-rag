@@ -1,0 +1,49 @@
+{
+ "mode": "rerank@15",
+ "top_k": 5,
+ "chosen": {
+  "rerank": {
+   "t_rerank": -10.789,
+   "t_vector": null,
+   "false_not_found": [
+    "g22"
+   ],
+   "false_answer": [
+    "g25",
+    "g26",
+    "g27",
+    "g28",
+    "g29",
+    "g30",
+    "g31"
+   ]
+  },
+  "vector": {
+   "t_rerank": null,
+   "t_vector": 0.64375,
+   "false_not_found": [
+    "g03",
+    "g22"
+   ],
+   "false_answer": [
+    "g26",
+    "g27",
+    "g29",
+    "g31"
+   ]
+  },
+  "either": {
+   "t_rerank": 0.20255,
+   "t_vector": 0.6741,
+   "false_not_found": [
+    "g18",
+    "g22"
+   ],
+   "false_answer": [
+    "g26",
+    "g27",
+    "g31"
+   ]
+  }
+ }
+}

@@ -374,16 +374,65 @@ def test_invalid_role_is_rejected(client, monkeypatch, path):
     assert "unknown role 'admin'" in r.json()["detail"]
 
 
-def test_nothing_above_threshold_means_not_found_without_llm(client, monkeypatch, use_llm):
-    """A relevant chunk scoring +2.5, against a threshold of 5: still not good enough."""
+# ---------------------------------------------------------------- not-found gate (c)
+# With the fakes, "How many annual leave days?" against LEAVE gives a rerank score of +2.5
+# ("annual", "leave", "days" shared, minus 0.5) and a cosine similarity of about 0.96.
+
+def test_gate_both_failed_means_not_found_without_llm(client, monkeypatch, use_llm):
     use_llm(reply=lambda p: pytest.fail("LLM must not be called"))
     monkeypatch.setattr(rag, "MIN_RERANK_SCORE", 5.0)
+    monkeypatch.setattr(rag, "MIN_VECTOR_SIMILARITY", 0.99)
     client.post("/ingest", json={"source": "leave-policy.pdf", "text": LEAVE})
 
     body = client.post("/ask", json={"question": "How many annual leave days?"}).json()
 
     assert (body["answer"], body["reason"]) == (rag.NOT_FOUND_MESSAGE, "below_threshold")
-    assert body["scores"] == [2.5]              # "annual", "leave", "days" shared, minus 0.5
+    assert body["gate"] == "both_failed"
+    assert body["scores"] == [2.5]              # shown even when nothing passes
+
+
+def test_gate_rerank_side_alone_answers(client, monkeypatch, use_llm):
+    use_llm(reply=lambda p: "24 days [S1].")
+    monkeypatch.setattr(rag, "MIN_VECTOR_SIMILARITY", 2.0)       # > 1: vector side disabled
+    client.post("/ingest", json={"source": "leave-policy.pdf", "text": LEAVE})
+
+    body = client.post("/ask", json={"question": "How many annual leave days?"}).json()
+
+    assert (body["reason"], body["gate"], body["grounded"]) == (None, "rerank", True)
+
+
+def test_gate_vector_side_alone_answers(client, monkeypatch, use_llm):
+    """The rerank score is below its threshold, but the similarity is high enough: answered.
+    (On the golden set this rescued paraphrases the cross-encoder scored near -10.)"""
+    use_llm(reply=lambda p: "24 days [S1].")
+    monkeypatch.setattr(rag, "MIN_RERANK_SCORE", 5.0)
+    client.post("/ingest", json={"source": "leave-policy.pdf", "text": LEAVE})
+
+    body = client.post("/ask", json={"question": "How many annual leave days?"}).json()
+
+    assert (body["reason"], body["gate"], body["grounded"]) == (None, "vector", True)
+
+
+def test_gate_both_sides_pass_with_the_defaults(client, use_llm):
+    use_llm(reply=lambda p: "24 days [S1].")
+    client.post("/ingest", json={"source": "leave-policy.pdf", "text": LEAVE})
+    body = client.post("/ask", json={"question": "How many annual leave days?"}).json()
+    assert body["gate"] == "both"
+
+
+def test_when_the_gate_passes_weak_chunks_in_the_top_k_still_reach_the_llm(client, use_llm):
+    """The gate decides WHETHER to answer, not WHICH chunks: a top-k chunk scoring below
+    MIN_RERANK_SCORE is still sent (before gate c it was dropped, which lost the second
+    document of cross-document questions)."""
+    prompts = []
+    use_llm(reply=lambda p: prompts.append(p) or "24 days [S1].")
+    client.post("/ingest", json={"source": "leave-policy.pdf", "text": LEAVE})
+    client.post("/ingest", json={"source": "laptops.pdf", "text": "Every laptop is refreshed."})
+
+    body = client.post("/ask", json={"question": "How many annual leave days?"}).json()
+
+    assert body["scores"] == [2.5, -0.5]
+    assert prompts[0].count("<source id=") == 2
 
 
 def test_only_top_k_passing_chunks_reach_the_llm(client, monkeypatch, use_llm):
@@ -440,16 +489,18 @@ def test_search_returns_every_score_field_and_never_calls_the_llm(client, monkey
     body = client.post("/search", json={"question": "How many annual leave days?"}).json()
 
     assert set(body) == {"question", "role_tags", "top_k", "min_rerank_score",
+                         "min_vector_similarity", "top_vector_similarity", "gate",
                          "rerank_max_tokens", "timings_ms", "embed_calls", "candidates"}
+    assert body["gate"] == "both" and body["top_vector_similarity"] > 0.9
     assert set(body["timings_ms"]) == {"embed", "vector", "keyword", "rerank"}
     best = body["candidates"][0]
     assert set(best) == {"chunk_id", "content", "filename", "page", "vector_rank",
                          "vector_similarity", "keyword_rank", "rrf_score", "rerank_score",
-                         "rerank_position", "passed_threshold", "sent_to_llm"}
+                         "rerank_position", "sent_to_llm"}
     assert (best["filename"], best["page"], best["rerank_position"]) == ("leave-policy.pdf", 1, 1)
     assert best["vector_rank"] == 1 and best["keyword_rank"] == 1
     assert best["rrf_score"] == pytest.approx(2 / 61)
-    assert best["passed_threshold"] and best["sent_to_llm"]
+    assert best["sent_to_llm"]
     assert body["role_tags"] == ["all"]
 
 

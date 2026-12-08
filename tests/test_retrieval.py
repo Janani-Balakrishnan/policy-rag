@@ -118,14 +118,20 @@ def length_rerank(question, texts):
 def test_exact_code_is_found_by_keyword_search_despite_a_poor_vector_rank(db_url):
     """25 decoys point the same way as the question; the CFG-ENG-01 chunk points elsewhere,
     so it is NOT in the vector top 20. Keyword search still finds it at rank 1, RRF keeps it,
-    and the reranker puts it first."""
+    and the reranker puts it first.
+
+    Needs 20 candidates: the decoys also match "laptop", so ~20 of them are in BOTH lists and
+    outscore a keyword-only rank 1 in RRF (2/(60+r) > 1/61 for r up to ~60). With the
+    default 15 the code would be cut. On the real corpus codes still score 1.00 with 15
+    (Step 5 eval), but this is the trade-off of a smaller candidate count."""
     async def scenario(s):
         await add_doc(s, "decoys.pdf", [f"General laptop guidance part {i}." for i in range(25)],
                       np.stack([vec(1, 0.01 * i) for i in range(25)]))
         await add_doc(s, "it.pdf", ["Engineering laptops use configuration CFG-ENG-01."],
                       np.stack([vec(0, 1)]))
         return await retrieval.retrieve(s, "Which laptop is CFG-ENG-01?", ["all"],
-                                        embed_query=lambda q: vec(1, 0), rerank=length_rerank)
+                                        embed_query=lambda q: vec(1, 0), rerank=length_rerank,
+                                        n_candidates=20)
 
     result = run_with_session(db_url, scenario)
     code = next(c for c in result.candidates if "CFG-ENG-01" in c.content)

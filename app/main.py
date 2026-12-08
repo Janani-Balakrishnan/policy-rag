@@ -5,8 +5,9 @@ Flow:
   POST /ingest  -> redact PII -> chunk -> embed (as documents) -> store in PostgreSQL
                    (the same pipeline as the PDF CLI: app/ingest.py)
   POST /ask/stream -> hybrid search (vector + keyword, RRF) over the documents the caller's
-                   role may read -> cross-encoder rerank -> top RAG_TOP_K -> keep those scoring
-                   >= MIN_RERANK_SCORE -> if none: fixed not-found reply, LLM is NOT called
+                   role may read -> cross-encoder rerank -> top RAG_TOP_K -> not-found gate:
+                   best rerank score >= MIN_RERANK_SCORE OR best vector similarity >=
+                   MIN_VECTOR_SIMILARITY -> if neither: fixed reply, LLM is NOT called
                    -> else: grounded prompt with sources S1..Sn -> Gemini, streamed as
                    Server-Sent Events (sources, token, done | error); NOT_FOUND is held back
                    and replaced by the fixed reply (app/answer.py, app/prompting.py)
@@ -54,13 +55,17 @@ logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"),
 log = logging.getLogger("policy_rag.ask")
 
 # ---------------------------------------------------------------- config
-# Chunks sent to the LLM: the best RAG_TOP_K after reranking...
+# Chunks sent to the LLM: the best RAG_TOP_K after reranking, if the not-found gate passes.
 TOP_K = int(os.getenv("RAG_TOP_K", "5"))
-# ...and only those whose cross-encoder score (a logit; higher = more relevant) reaches this.
-# PROVISIONAL: clearly unrelated pairs score about -10, clearly relevant ones above +5.
-# Step 5 calibrates it on real questions. (The cosine-similarity threshold it replaces could
-# not judge keyword-only candidates, which have no similarity.)
+# The not-found gate (app/answer.py gate_decision): answer if EITHER
+#   the best cross-encoder score (a logit; higher = more relevant) >= MIN_RERANK_SCORE, OR
+#   the best vector cosine similarity >= MIN_VECTOR_SIMILARITY (set above 1 to disable).
+# PROVISIONAL: calibrated in Step 5 on only 32 golden questions, evaluated on the same ones.
+# The vector value is fragile: it sits in a 0.006 gap between an answerable question (0.671)
+# and an unanswerable one (0.677). Any rerank value from -1.46 to 2.50 gave the same result.
+# Both depend on the embedding model and the reranker: re-calibrate when either changes.
 MIN_RERANK_SCORE = float(os.getenv("RAG_MIN_RERANK_SCORE", "0.0"))
+MIN_VECTOR_SIMILARITY = float(os.getenv("RAG_MIN_VECTOR_SIMILARITY", "0.674"))
 CHAT_MODEL = os.getenv("CHAT_MODEL", "gemini-3.8-flash")
 # Tried once when the main chat model still fails (429/503/timeout) after its retry.
 # Set to "" to disable. Timeouts, retries and the deadline: app/gemini_retry.py.
@@ -350,7 +355,7 @@ async def run_retrieval(session: AsyncSession, question: str, tags: Tuple[str, .
 async def prepare_answer(question: str, session: AsyncSession, tags: Tuple[str, ...],
                          budget: Budget, trace: AskTrace) -> Prepared:
     result = await run_retrieval(session, question, tags, budget)
-    return answer.prepare(result, TOP_K, MIN_RERANK_SCORE, trace)
+    return answer.prepare(result, TOP_K, MIN_RERANK_SCORE, MIN_VECTOR_SIMILARITY, trace)
 
 
 def answer_events(question: str, prepared: Prepared, budget: Budget, trace: AskTrace):
@@ -427,6 +432,7 @@ def json_answer(events: List[Tuple[str, Dict]], prepared: Prepared):
         "scores": prepared.scores,           # returned every time, to calibrate
         "grounded": data["grounded"],
         "reason": data["reason"],
+        "gate": data["gate"],                # which side of the not-found gate decided
         "model": data["model"],
     }
 
@@ -458,13 +464,15 @@ async def search(req: SearchRequest, session: AsyncSession = Depends(get_session
     """What /ask would retrieve, with every score; never calls the LLM."""
     budget = Budget(gemini_retry.ASK_DEADLINE_S)
     result = await run_retrieval(session, req.question, tags, budget)
+    gate = answer.gate_decision(result, TOP_K, MIN_RERANK_SCORE, MIN_VECTOR_SIMILARITY)
     candidates = result.candidates_as_dicts()
     for position, c in enumerate(candidates, start=1):
         c["rerank_position"] = position
-        c["passed_threshold"] = c["rerank_score"] >= MIN_RERANK_SCORE
-        c["sent_to_llm"] = position <= TOP_K and c["passed_threshold"]
+        c["sent_to_llm"] = position <= TOP_K and gate != "both_failed"
     return {"question": req.question, "role_tags": list(tags),
             "top_k": TOP_K, "min_rerank_score": MIN_RERANK_SCORE,
+            "min_vector_similarity": MIN_VECTOR_SIMILARITY,
+            "top_vector_similarity": result.top_vector_similarity, "gate": gate,
             "rerank_max_tokens": rerank.MAX_TOKENS,
             "timings_ms": result.timings_ms, "embed_calls": budget.describe("embed"),
             "candidates": candidates}
