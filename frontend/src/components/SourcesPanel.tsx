@@ -25,6 +25,9 @@ export function SourcesPanel({ turnId, sources, cited, highlight, heading, colla
                                onToggle }: Props) {
   const listId = `sources-list-${turnId}`;
   const showList = !collapsible || open;
+  const first = sources.filter((s) => cited.includes(s.id));
+  const also = sources.filter((s) => !cited.includes(s.id));
+  const cardProps = { turnId, cited, highlight };
   return (
     <section className={collapsible ? "sources sources-inline" : "sources"}
              aria-label={`Sources for: ${heading}`}>
@@ -37,15 +40,33 @@ export function SourcesPanel({ turnId, sources, cited, highlight, heading, colla
         <h2 className="sources-heading">Sources <span className="count">{sources.length}</span></h2>
       )}
       {showList && (
-        <ol className="source-list" id={listId}>
-          {sources.map((s) => (
-            <SourceCard key={s.id} source={s} turnId={turnId} cited={cited.includes(s.id)}
-                        highlight={highlight !== null && highlight.turnId === turnId &&
-                                   highlight.sourceId === s.id ? highlight.n : 0} />
-          ))}
-        </ol>
+        <div id={listId}>
+          {/* Cited first (keeping their S numbers), then the rest under a quieter heading.
+              While the answer is still streaming nothing is cited yet, so all are "also". */}
+          {first.length > 0 && <SourceList items={first} {...cardProps} />}
+          {also.length > 0 && (
+            <>
+              {first.length > 0 && <h3 className="also-heading">Also retrieved</h3>}
+              <SourceList items={also} {...cardProps} />
+            </>
+          )}
+        </div>
       )}
     </section>
+  );
+}
+
+function SourceList({ items, turnId, cited, highlight }: {
+  items: Source[]; turnId: number; cited: string[]; highlight: Highlight | null;
+}) {
+  return (
+    <ol className="source-list">
+      {items.map((s) => (
+        <SourceCard key={s.id} source={s} turnId={turnId} cited={cited.includes(s.id)}
+                    highlight={highlight !== null && highlight.turnId === turnId &&
+                               highlight.sourceId === s.id ? highlight.n : 0} />
+      ))}
+    </ol>
   );
 }
 
@@ -69,7 +90,7 @@ function SourceCard({ source, turnId, cited, highlight }: {
 
   return (
     <li ref={ref} id={sourceDomId(turnId, source.id)} tabIndex={-1}
-        className={["source-card", highlight ? "is-highlighted" : "", cited ? "is-cited" : ""]
+        className={["source-card", highlight ? "is-highlighted" : "", cited ? "is-cited" : "is-uncited"]
           .filter(Boolean).join(" ")}>
       <div className="source-head">
         <span className="source-id">{source.id}</span>

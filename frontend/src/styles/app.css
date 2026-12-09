@@ -1,5 +1,10 @@
 *, *::before, *::after { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; }
+html {
+  -webkit-text-size-adjust: 100%;
+  /* The composer dock is sticky at the bottom. Its measured height (set by useHeightVar)
+     keeps scrollIntoView, keyboard focus and find-in-page from parking content under it. */
+  scroll-padding-bottom: var(--dock-h, 0px);
+}
 body {
   margin: 0; font-family: var(--font); font-size: 16px; line-height: 1.55;
   background: var(--bg); color: var(--text);
@@ -110,7 +115,9 @@ button:disabled { cursor: not-allowed; }
 .chip:disabled { opacity: 0.6; }
 .chip-kind { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); font-weight: 650; }
 .chip-label { font-size: 0.9rem; font-weight: 550; }
-.samples-compact .chips { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; }
+/* Above the composer: wraps (two lines at most on desktop, checked by e2e/smoke.spec.ts);
+   on narrow screens it scrolls sideways instead (see the 720px media query). */
+.samples-compact .chips { row-gap: 6px; }
 .samples-compact .chip { flex: 0 0 auto; flex-direction: row; gap: 6px; padding: 5px 10px; border-radius: 999px; }
 .samples-compact .chip-kind { display: none; }
 .samples-compact .chip-label { font-size: 0.82rem; white-space: nowrap; }
@@ -254,6 +261,15 @@ button.cite:hover { background: var(--accent); color: var(--on-accent); }
   background: var(--surface); scroll-margin: 160px 0 24px;
 }
 .source-card.is-cited { border-left: 3px solid var(--accent); }
+/* Retrieved but not cited: lighter, so the cited ones stand out. Text keeps full contrast
+   (the border, background and the S badge carry the difference). */
+.also-heading {
+  font-size: 0.78rem; font-weight: 650; text-transform: uppercase; letter-spacing: 0.04em;
+  color: var(--muted); margin: 16px 0 8px;
+}
+.source-card.is-uncited { background: transparent; border-style: dashed; box-shadow: none; }
+.source-card.is-uncited .source-id { background: var(--surface-2); color: var(--muted); }
+.source-card.is-uncited .source-file { font-weight: 600; }
 .source-card.is-highlighted {
   background: var(--highlight); border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent);
   animation: pulse 0.6s ease-out;
@@ -317,6 +333,13 @@ button.cite:hover { background: var(--accent); color: var(--on-accent); }
   .turn-body { padding: 12px 14px 10px; }
   .sources-inline { padding: 8px 14px 12px; }
   .chip { max-width: none; }
+  .samples-compact .chips { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; }
+  /* Faded edges where more chips are hidden (data-fade is set by SampleChips). */
+  .chips[data-fade="right"] { mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); }
+  .chips[data-fade="left"] { mask-image: linear-gradient(to right, transparent, #000 40px); }
+  .chips[data-fade="both"] {
+    mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent);
+  }
   .drawer { width: 100vw; padding: 16px; }
   .how-grid { grid-template-columns: 1fr; gap: 2px; }
   .how-grid dd { margin-bottom: 8px; }

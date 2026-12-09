@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type RefObject } from "react";
 
 /** True while the media query matches (false where matchMedia is missing, e.g. jsdom). */
 export function useMediaQuery(query: string): boolean {
@@ -57,4 +57,26 @@ export function useTheme(): [ThemeChoice, (t: ThemeChoice) => void] {
     }
   }, [theme]);
   return [theme, setTheme];
+}
+
+/**
+ * Publishes the element's current height as the CSS variable `name` on <html>, and keeps it
+ * up to date (the composer grows with its text and the chip row can wrap). Measured, not
+ * hard-coded. Setting a property through the CSSOM is allowed under our strict CSP.
+ */
+export function useHeightVar(ref: RefObject<HTMLElement | null>, name: string) {
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const root = document.documentElement;
+    const publish = () => root.style.setProperty(name, `${Math.ceil(el.getBoundingClientRect().height)}px`);
+    publish();
+    if (typeof ResizeObserver !== "function") return () => root.style.removeProperty(name);
+    const observer = new ResizeObserver(publish);
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty(name);
+    };
+  }, [ref, name]);
 }

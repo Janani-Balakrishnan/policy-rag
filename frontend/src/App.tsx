@@ -7,7 +7,7 @@ import { DocumentDrawer } from "./components/DocumentDrawer";
 import { Header, ROLE_LABEL } from "./components/Header";
 import { SampleChips, type Sample } from "./components/SampleChips";
 import { SourcesPanel, type Highlight } from "./components/SourcesPanel";
-import { useMediaQuery, useTheme } from "./hooks/hooks";
+import { useHeightVar, useMediaQuery, useTheme } from "./hooks/hooks";
 import { citedIds } from "./lib/citations";
 import { isRunning, threadReducer, type Turn } from "./state/thread";
 
@@ -26,6 +26,8 @@ export function App() {
   const wide = useMediaQuery(WIDE_QUERY);
   const nextId = useRef(1);
   const clicks = useRef(0);
+  const dock = useRef<HTMLDivElement>(null);
+  useHeightVar(dock, "--dock-h");     // scroll-padding-bottom: nothing is scrolled under the dock
 
   const busy = turns.some(isRunning);
 
@@ -124,7 +126,7 @@ export function App() {
             ))}
           </div>
 
-          <div className="composer-dock">
+          <div className="composer-dock" ref={dock}>
             {turns.length > 0 && <SampleChips onPick={pick} disabled={busy} compact />}
             <Composer busy={busy} onAsk={(q) => ask(q, role)} />
           </div>

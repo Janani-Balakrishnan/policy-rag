@@ -52,7 +52,7 @@ with thinking `low`.
 | Time to first token | p50 **1.1 s**, p95 **2.0 s** | Free tier, one run of 25 questions; tail latency reflects Google's load that day. |
 
 Tests: 389 pytest tests (the LLM and embeddings are faked; the database tests use a real
-Postgres), plus 90 Vitest tests and 21 Playwright end-to-end checks for the web app.
+Postgres), plus 94 Vitest tests and 24 Playwright end-to-end checks for the web app.
 
 <!--
 ## Traces (LangSmith)

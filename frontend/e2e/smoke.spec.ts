@@ -85,7 +85,7 @@ test("G3 salary band: not found as Employee, answered as HR", async ({ page }) =
 
   await page.getByRole("radio", { name: "HR" }).check();
   await expect(page.getByText("Switched to HR.")).toBeVisible();
-  await page.getByRole("button", { name: /Salary band for grade G3/ }).click();
+  await page.getByRole("button", { name: /Salary band G3/ }).click();
   await expect(page.locator(".turn").nth(1).locator(".answer-text"))
     .toContainText("INR 9,00,000 to 12,00,000");
   await expect(page.locator(".turn").nth(1).getByText("asked as HR")).toBeVisible();
@@ -125,4 +125,67 @@ test("mobile: sources are under the answer, collapsible", async ({ page }) => {
   await page.getByRole("button", { name: /^S1:/ }).first().click();
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
   await expect(page.locator("#source-1-S1")).toBeFocused();
+});
+
+// The sticky composer dock must never cover the end of the thread, at desktop and mobile size:
+// 1. scrolled to the very bottom, the last turn ends above the dock;
+// 2. when something scrolls the last element into view (a citation click, keyboard focus,
+//    find-in-page all do this), it lands above the dock, not underneath it.
+async function belowDock(page: Page, selector: string) {
+  return page.evaluate((sel) => {
+    const el = document.querySelectorAll(sel);
+    const box = el[el.length - 1]!.getBoundingClientRect();
+    const dock = document.querySelector(".composer-dock")!.getBoundingClientRect();
+    return Math.round(box.bottom - dock.top);          // > 0: that many pixels are covered
+  }, selector);
+}
+
+for (const size of [{ name: "desktop", width: 1360, height: 900 }, { name: "mobile", width: 390, height: 844 }]) {
+  test(`${size.name}: the end of the thread is not hidden behind the composer`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/");
+    await ask(page, "How many annual leave days do I get?");
+    await expect(page.locator(".answer-text")).toHaveAttribute("aria-busy", "false");
+    await page.getByText("How this answer was made").click();          // makes the turn tall
+    if (size.name === "mobile") await page.getByRole("button", { name: /Sources \(5\)/ }).click();
+    const lastElement = size.name === "mobile" ? ".thread .source-card" : ".thread .how-made";
+
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    expect(await belowDock(page, ".thread > *")).toBeLessThanOrEqual(0);
+
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.evaluate((sel) => {
+      const el = document.querySelectorAll(sel);
+      el[el.length - 1]!.scrollIntoView({ block: "end" });
+    }, lastElement);
+    expect(await belowDock(page, lastElement)).toBeLessThanOrEqual(0);
+    await expect(page.locator(lastElement).last()).toBeInViewport({ ratio: 1 });
+  });
+}
+
+// The chip row above the composer: wraps onto at most two lines on wider screens; on a phone
+// it scrolls sideways, with a faded edge on whichever side has more chips.
+async function chipRows(page: Page) {
+  return page.locator(".samples-compact .chips > li").evaluateAll(
+    (items) => new Set(items.map((li) => Math.round(li.getBoundingClientRect().top))).size);
+}
+
+test("sample chips: at most two lines on desktop, faded sideways scroll on mobile", async ({ page }) => {
+  await page.goto("/");
+  await ask(page, "How many annual leave days do I get?");          // the compact row appears
+  const row = page.locator(".samples-compact .chips");
+  for (const width of [1360, 1024, 800, 721]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await chipRows(page), `rows at ${width}px`).toBeLessThanOrEqual(2);
+    await expect(row).not.toHaveAttribute("data-fade");
+  }
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await chipRows(page)).toBe(1);
+  await expect(row).toHaveAttribute("data-fade", "right");
+  await row.evaluate((el) => { el.scrollLeft = 60; });
+  await expect(row).toHaveAttribute("data-fade", "both");
+  await row.evaluate((el) => { el.scrollLeft = el.scrollWidth; });
+  await expect(row).toHaveAttribute("data-fade", "left");
 });
