@@ -479,28 +479,45 @@ def test_thinking_level_defaults_to_the_models_own(monkeypatch):
         rag.thinking_config()
 
 
-# ---------------------------------------------------------------- demo page
-def test_demo_page_is_served_with_a_strict_csp(client):
+# ---------------------------------------------------------------- web app
+CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; "
+       "frame-ancestors 'none'")
+
+
+def test_web_app_is_served_with_a_strict_csp(client):
     r = client.get("/")
     assert r.status_code == 200 and r.headers["content-type"].startswith("text/html")
-    assert r.headers["content-security-policy"] == (
-        "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; "
-        "frame-ancestors 'none'")
+    assert r.headers["content-security-policy"] == CSP
     assert r.headers["x-content-type-options"] == "nosniff"
-    # no inline script or style: every <script> has a src, no style attributes or blocks
-    assert re.findall(r"<script(?![^>]*\bsrc=)", r.text) == []
-    assert "<style" not in r.text and "style=" not in r.text
-    assert 'src="/static/app.js"' in r.text
+    assert r.headers["cache-control"] == "no-cache"          # a deploy is picked up at once
+    assert 'src="/static/index-Fx7aB2cD.js"' in r.text
 
 
-def test_demo_assets_are_served_with_nosniff(client):
-    js = client.get("/static/app.js")
+def test_hashed_assets_are_cached_for_a_year_other_files_revalidate(client):
+    js = client.get("/static/index-Fx7aB2cD.js")
     assert js.status_code == 200 and "javascript" in js.headers["content-type"]
+    assert js.headers["cache-control"] == "public, max-age=31536000, immutable"
     assert js.headers["x-content-type-options"] == "nosniff"
-    assert js.headers["cache-control"] == "no-cache"           # new versions load at once
-    assert client.get("/").headers["cache-control"] == "no-cache"
-    assert "innerHTML" not in js.text                      # text only, never HTML
-    assert client.get("/static/style.css").status_code == 200
+    assert js.headers["content-security-policy"] == CSP
+    css = client.get("/static/index-Qw3eR4tY.css")
+    assert css.headers["cache-control"] == "public, max-age=31536000, immutable"
+    assert client.get("/static/robots.txt").headers["cache-control"] == "no-cache"
+    assert client.get("/static/missing-Abcdefgh.js").status_code == 404
+    assert client.get("/static/../app/main.py").status_code == 404   # no path traversal
+
+
+def test_without_a_build_the_page_says_how_to_build_it(client, monkeypatch, tmp_path):
+    monkeypatch.setattr(rag, "FRONTEND_DIR", tmp_path)
+    r = client.get("/")
+    assert r.status_code == 503 and "npm run build" in r.text
+
+
+def test_sources_event_carries_each_chunks_text(client, use_llm, leave_docs):
+    use_llm(reply=lambda p: REPLY)
+    sources = last(stream(client), "sources")["sources"]
+    assert [(s["id"], s["filename"]) for s in sources][:2] == [
+        ("S1", "leave-policy.pdf"), ("S2", "sick-leave.pdf")]
+    assert sources[0]["text"] == LEAVE and sources[1]["text"] == SICK
 
 
 def test_unknown_thinking_level_stops_startup(db_url, monkeypatch):

@@ -1,6 +1,7 @@
 """Hybrid retrieval: keyword query, RRF, roles, and the searches on real Postgres (fake embedder)."""
 
 import asyncio
+import threading
 import time
 
 import numpy as np
@@ -143,26 +144,28 @@ def test_exact_code_is_found_by_keyword_search_despite_a_poor_vector_rank(db_url
 
 
 def test_embedding_and_keyword_search_run_concurrently(db_url, monkeypatch):
-    """Each takes 0.3 s; run one after the other they'd need 0.6 s."""
+    """Both fakes wait at a barrier that opens only when BOTH have started. If retrieve()
+    ran them one after the other, the first would wait alone until the timeout and the
+    barrier would break (BrokenBarrierError). No wall-clock threshold, so a busy machine
+    can't make it fail; the timeout only bounds how long a real failure takes."""
+    both_started = threading.Barrier(2, timeout=5)
     real_keyword_search = db.keyword_search
 
-    async def slow_keyword_search(*args):
-        await asyncio.sleep(0.3)
+    async def keyword_search_at_barrier(*args):
+        # Wait in a worker thread, so the event loop stays free to start the embedding.
+        await asyncio.to_thread(both_started.wait)
         return await real_keyword_search(*args)
 
-    def slow_embed(question):
-        time.sleep(0.3)                             # blocking, like the Gemini SDK call
+    def embed_at_barrier(question):
+        both_started.wait()                         # blocking, like the Gemini SDK call
         return vec(1, 0)
 
-    monkeypatch.setattr(db, "keyword_search", slow_keyword_search)
+    monkeypatch.setattr(db, "keyword_search", keyword_search_at_barrier)
 
-    async def scenario(s):
-        start = time.perf_counter()
-        await retrieval.retrieve(s, "leave", ["all"], embed_query=slow_embed,
-                                 rerank=length_rerank)
-        return time.perf_counter() - start
-
-    assert run_with_session(db_url, scenario) < 0.5
+    result = run_with_session(db_url, lambda s: retrieval.retrieve(
+        s, "leave", ["all"], embed_query=embed_at_barrier, rerank=length_rerank))
+    assert result.candidates == []                  # empty database: it simply completed
+    assert not both_started.broken
 
 
 def test_no_candidates_means_no_rerank_call(db_url):

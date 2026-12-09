@@ -1,10 +1,157 @@
-# Tiny RAG demo with a real "not found" fallback
+# policy-rag: cited answers from policy documents, with a real "not found"
 
-A small FastAPI service: ingest text, ask questions, get cited answers from Gemini.
-If nothing relevant is retrieved, it returns a fixed "not found" reply **without calling the LLM**.
-Chunks and embeddings are stored in PostgreSQL with pgvector, so they survive restarts.
-Runs with Docker Compose, or on a local Kubernetes cluster (Docker Desktop): Postgres as a
-StatefulSet, 2 API replicas with probes and zero-downtime rolling updates, an ingest Job.
+A retrieval-augmented question-answering service over company policy PDFs (FastAPI,
+PostgreSQL + pgvector, Gemini). Personal data is redacted before anything is embedded or
+stored. Documents are filtered by the caller's role inside the SQL query. Every claim in an
+answer must cite a source, and when retrieval finds nothing relevant, a gate returns a fixed
+"not found" reply **without calling the LLM**. It is evaluated on a 32-question golden set,
+with an LLM judge checked against human labels, traced in LangSmith, and runs on Docker
+Compose or a local Kubernetes cluster. All documents are fictional.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph ING["Ingestion: CLI or Kubernetes Job"]
+    A["PDFs + manifest.json<br/>(roles per file)"] --> B["pypdf: text per page"]
+    B --> C["Presidio + spaCy:<br/>redact PII"]
+    C --> D["chunk per page"]
+    D --> E["gemini-embedding-2"]
+    E --> F[("PostgreSQL + pgvector<br/>chunks, roles, tsvector")]
+  end
+  subgraph QRY["Query: POST /ask or /ask/stream"]
+    Q["question + role"] --> R["embed question"]
+    Q --> K["keyword search<br/>(role filter in SQL)"]
+    R --> V["vector search, HNSW<br/>(role filter in SQL)"]
+    V --> M["rank fusion"]
+    K --> M
+    M --> X["cross-encoder rerank<br/>(15 candidates)"]
+    X --> G{"not-found gate<br/>rerank ≥ 0.0 or vector ≥ 0.674"}
+    G -- fails --> N["fixed not-found reply<br/>(no LLM call)"]
+    G -- passes --> L["Gemini 3.5 Flash-Lite<br/>retry, then 3.1 Flash-Lite fallback"]
+    L --> S["streamed answer<br/>with checked [S1] citations"]
+  end
+  F -.-> V
+  F -.-> K
+```
+
+## Results
+
+From the Step 5 evaluation ([eval/report.md](eval/report.md)), shipped configuration:
+hybrid retrieval with rerank of 15 candidates, gate (rerank OR vector), `gemini-3.5-flash-lite`
+with thinking `low`.
+
+| What | Result | Caveat |
+|---|---|---|
+| Retrieval, 23 answerable questions | hit@5 **0.96**, MRR **0.94** | Vector search alone scored higher (hit@5 1.00, MRR 0.97) on this 37-chunk corpus. The reranker is kept because its score feeds the gate. |
+| Gate: answerable questions wrongly stopped | **2/23 = 9%** (95% CI 2–27%) | Thresholds were calibrated and evaluated on the same 32 questions, so these rates are optimistic. The vector threshold sits in a 0.006 gap. |
+| Gate: unanswerable questions let through | **3/9 = 33%** (95% CI 12–65%) | The LLM is the second line of defence: it replied NOT_FOUND to 2 of the 3, and the third (a redacted PAN number) now gets "not available" after a prompt fix. |
+| Faithfulness (LLM judge, gemma-4-31b) | **1.00** on all 20 answers with claims; citation hit 20/20, 0 invalid citations | The judge caught 2 of 2 planted errors. It is a Google model judging Google models. |
+| Judge vs human labels (10 answers) | faithfulness **9/9** agree; relevancy exact match **9/10** | One labeller, who built the system; 9 of the 10 were answers the judge found no fault with. |
+| Role leakage | **0** of 3,218 retrieved chunks; 0 in every generation run | — |
+| Time to first token | p50 **1.1 s**, p95 **2.0 s** | Free tier, one run of 25 questions; tail latency reflects Google's load that day. |
+
+Tests: 389 pytest tests (the LLM and embeddings are faked; the database tests use a real
+Postgres), plus 90 Vitest tests and 21 Playwright end-to-end checks for the web app.
+
+<!--
+## Traces (LangSmith)
+
+TODO: add the three screenshots to docs/ under these names, check the captions, then remove
+this comment wrapper. Until then the section stays hidden, so the page shows no broken images.
+
+![One /ask request as a trace tree](docs/trace-tree.png)
+*One `/ask` request: embedding, keyword and vector search, rerank, gate, then the LLM attempt and the stream.*
+
+![The retry and fallback path](docs/trace-fallback.png)
+*A request where the main model timed out: `llm:main` and `llm:retry` fail, `llm:fallback` answers.*
+
+![Root run metadata](docs/trace-metadata.png)
+*The root run's metadata and tags (model, prompt version, gate) used for filtering; with `TRACE_CONTENT=false` no question or answer text is sent.*
+-->
+
+## Run it
+
+Needs Docker and a Gemini API key ([Google AI Studio](https://aistudio.google.com/)).
+
+```powershell
+Copy-Item .env.example .env        # then set GEMINI_API_KEY and POSTGRES_PASSWORD in .env
+docker compose up -d --build       # Postgres + API on http://localhost:8000
+docker compose exec api python -m app.ingest sample_docs/      # redact, embed, store the 5 PDFs
+Invoke-RestMethod -Method Post http://localhost:8000/ask -ContentType "application/json" -Body '{"question":"How many days of annual leave do I get?"}'
+Start-Process http://localhost:8000/   # the web app (see Frontend below)
+```
+
+To run it on Kubernetes (Docker Desktop: StatefulSet Postgres, 2 API replicas, zero-downtime
+rolling updates, an ingest Job), see [Run on Kubernetes locally](#2-run-on-kubernetes-locally-docker-desktop).
+
+## Frontend
+
+![The web app: a cited answer, its sources and how it was made](docs/ui-light.png)
+*An answer streamed with clickable citations, the sources beside it, and "How this answer was
+made": here the main model timed out twice and the fallback model answered.*
+
+More screenshots: [dark mode](docs/ui-dark.png), [mobile](docs/ui-mobile.png),
+[not found (the LLM is not called)](docs/ui-not-found.png),
+[the same question as Employee and as HR](docs/ui-employee-vs-hr.png).
+
+- **Stack:** React 19 + TypeScript + Vite in `frontend/`. No UI kit, icon library, router or
+  state library: plain CSS with light/dark variables, inline SVG icons and React state. Two
+  runtime dependencies (`react`, `react-dom`); the built app is about 78 KB of gzipped JS.
+- **Served by FastAPI** at `/`. A multi-stage Docker build runs `npm ci && npm run build` in a
+  Node stage and copies only the built files (about 0.3 MB) into the Python image, so the final
+  image has no Node.
+- **Strict CSP, unchanged:** `script-src 'self'; style-src 'self'`. The build emits no inline
+  script or style, there is no CDN and no web font (system fonts), and every text from the
+  API is rendered as React text, never as HTML (a test fails on `innerHTML` and
+  `dangerouslySetInnerHTML`). `index.html` is `no-cache`; the hashed JS/CSS files are cached
+  for a year (`immutable`), since a new build gets new names.
+- **Dependency age policy:** exact versions only (`save-exact`), a committed lockfile, `npm ci`
+  in the image, and each version at least 14 days old when added, so a freshly published
+  bad release is less likely to get in. `npm audit --omit=dev`: 0 vulnerabilities.
+- **Tests:** Vitest + Testing Library for the SSE parser, citation parsing and every state
+  (not found, busy with countdown, interrupted, ungrounded, empty embedding). Playwright
+  runs the built app against the real API with a fake embedder, reranker and LLM
+  ([tests/e2e_server.py](tests/e2e_server.py), test-only), and axe-core checks the main screens in both themes.
+
+Dev server against the API (hot reload on :5173; `/ask`, `/documents` and `/feedback` are
+proxied to the API on :8000):
+
+```powershell
+docker compose up -d --build
+cd frontend; npm ci; npm run dev     # then open http://localhost:5173
+```
+
+Tests: `npm test` (Vitest), `npm run e2e` (Playwright: needs `docker compose up -d db`;
+uses the test database and no API key).
+
+## What I'd do next
+
+- **Query decomposition** for questions that span documents: cross-document recall@5 is
+  0.89 after reranking, against 1.00 for single-document questions.
+- **A stronger reranker:** `ms-marco-MiniLM-L-6-v2` was trained on web search queries. It gave
+  a casual paraphrase a score of -10.5, and it pushed one role question's page out of the top 5.
+- **A held-out eval set:** the gate thresholds were calibrated and measured on the same 32
+  questions. They should be re-measured on new questions, and recalibrated whenever the
+  documents, embedding model or reranker change.
+- **Real authentication (JWT):** the role comes from an `X-User-Role` header, a stand-in that any
+  caller can set. It should come from a verified token.
+- **Alembic migrations:** the schema is created with `create_all` plus hand-written
+  `ALTER TABLE ... IF NOT EXISTS` steps at startup. Versioned migrations would make schema
+  changes reviewable and reversible.
+
+## Built with Claude Code
+
+I built this project with Claude Code as a pair programmer. I set the requirements and the
+rules (in [CLAUDE.md](CLAUDE.md)), reviewed every plan before code was written, and verified
+the results: the tests, the evaluation numbers and the live checks.
+
+---
+
+## Details
+
+The rest of this README is the detailed reference: how a question is answered, tracing,
+PII redaction, the project layout, running locally and on Kubernetes, and known limitations.
 
 ## How a question is answered
 
@@ -43,7 +190,7 @@ StatefulSet, 2 API replicas with probes and zero-downtime rolling updates, an in
 
    | event | data |
    |---|---|
-   | `sources` | `[{id, filename, page}]` sent to the model, before any text (`[]` on not-found) |
+   | `sources` | `[{id, filename, page, text}]` sent to the model, before any text (`[]` on not-found). `text` is the stored (redacted) chunk, for the source cards; it is in this event only, not in traces |
    | `token` | `{"text": "..."}` |
    | `done` | `answer`, `grounded`, `reason`, `gate`, `citations`, `model`, `timings_ms`, `llm_calls`, `run_id` (LangSmith, or null) |
    | `error` | `{"message", "retryable", "partial"}`: short and safe, never a stack trace |
@@ -64,13 +211,13 @@ Every question logs one line: stage timings in ms (`embed vector keyword rerank
 llm_first_token llm`), every Gemini attempt, the model, how the stream ended and how many
 invalid citations were dropped. Never any text.
 
-**Demo page (`GET /`):** plain HTML + `app/static/app.js` + `style.css`, no framework or build
-step. Role selector, question box, streaming answer, clickable `[Sn]` links to source cards
-(file and page); invalid citations are greyed out, an interrupted answer keeps its text under
-an "Answer interrupted" message, and an answer with no citations gets a "No citations, verify
-this answer" badge. Served with `Content-Security-Policy: default-src 'self'; script-src 'self';
-style-src 'self'; connect-src 'self'; frame-ancestors 'none'`, `X-Content-Type-Options:
-nosniff` and `Cache-Control: no-cache`. All text is inserted with `textContent`.
+**Web app (`GET /`):** see [Frontend](#frontend). The page and every API response carry
+`Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self';
+connect-src 'self'; frame-ancestors 'none'` and `X-Content-Type-Options: nosniff`.
+
+**`GET /documents`:** the documents the caller's role may read (`X-User-Role`), filtered in
+the SQL with the same `allowed_roles && :tags` rule as search: file name, pages, chunk count
+and roles, never any text. Used by the app's document library.
 
 **`POST /search` (debug):** the same retrieval with every score per candidate (vector rank and
 similarity, keyword rank, RRF score, rerank score, filename, page, text) and the timings; no
@@ -202,7 +349,7 @@ a database error's message carries the query.
 - On shutdown, pending traces are flushed for at most 5 s.
 
 **Feedback:** when a request is traced, its `done` event and the `/ask` JSON carry a
-`run_id`, and the demo page shows 👍/👎. `POST /feedback` (`run_id`, `score` 1 or 0,
+`run_id`, and the web app shows 👍/👎. `POST /feedback` (`run_id`, `score` 1 or 0,
 optional `comment`, redacted) sends it to LangSmith. When tracing is off, `/feedback`
 returns 404.
 
@@ -251,10 +398,9 @@ logged. The CLI ends with a table of redaction **counts** per type (never the va
 ## Project layout
 
 ```
-app/main.py           FastAPI app: /ingest, /ask, /ask/stream, /, /healthz, /readyz
+app/main.py           FastAPI app: /ingest, /ask, /ask/stream, /documents, /, /healthz, /readyz
 app/answer.py         the answer pipeline shared by /ask and /ask/stream (events, timeouts)
 app/prompting.py      grounded prompt, source delimiters, citation check, NOT_FOUND gate
-app/static/           demo page: index.html, app.js, style.css
 app/db.py             `documents` + `chunks` tables, replace_document() / search() with pgvector
 app/ingest.py         PDF pipeline + CLI: extract, redact, chunk per page, embed in batches
 app/pii.py            Presidio setup, custom recognizers, redact()
@@ -268,9 +414,11 @@ app/tracing.py        LangSmith tracing: sampled, redacted, queued off the reque
 app/pii_allowlist.json  text that must survive redaction (config, not code)
 sample_docs/          fictional policy PDFs + manifest.json (filename -> allowed_roles)
 tests/conftest.py     test database setup (real Postgres, database `policy_rag_test`)
+tests/e2e_server.py   TEST-ONLY server for Playwright: the real app, fakes, seeded test DB
+tests/fixtures/       a tiny fake frontend build, so the page tests need no Node
 tests/fakes.py        fake embeddings, reranker and streaming LLM used by the API tests
 tests/test_main.py    API tests, run without an API key (embeddings and LLM are faked)
-tests/test_stream.py  SSE events, NOT_FOUND, citations, timeouts, disconnect, demo page headers
+tests/test_stream.py  SSE events, NOT_FOUND, citations, timeouts, disconnect, web app headers
 tests/test_prompting.py  prompt delimiters, injection, citation parsing, NOT_FOUND gate
 tests/test_db.py      vector-store tests against pgvector
 tests/test_pii.py     redaction tests (real Presidio + spaCy)
@@ -280,10 +428,14 @@ tests/test_rerank.py     pinned-model checks + a smoke test with the real model
 tests/test_gemini_retry.py  retry policy with fakes + the real SDK against a server that hangs
 tests/test_ingest.py  extraction, chunking, manifest and full-pipeline tests on the sample PDFs
 tests/test_tracing.py LangSmith traces with a fake client: tree, redaction, failures, shutdown
+frontend/src/         React app: api/ (SSE parser, client), lib/ (citations, attempts),
+                      components/, styles/, test/ (Vitest)
+frontend/e2e/         Playwright: smoke, axe accessibility, README screenshots
+docs/                 README screenshots
 docker-compose.yml    PostgreSQL 16 + pgvector, and the API
 db/init/              SQL run once when the database volume is created
 .env.example          every setting, no real values
-Dockerfile
+Dockerfile            two stages: Node builds the web app, Python runs the API
 k8s/kustomization.yaml  kubectl apply -k k8s/: namespace, image tag, settings ConfigMap
 k8s/config.env        non-secret settings (become the ConfigMap rag-config-<hash>)
 k8s/postgres.yaml     Postgres StatefulSet + PVC, headless Service, init SQL ConfigMap
@@ -313,7 +465,7 @@ Tests need only the database container (they use a separate database, `policy_ra
 python -m venv .venv; .venv\Scripts\activate
 pip install -r requirements.txt
 docker compose up -d db
-python -m pytest -q                                    # 224 passed (DB tests skip if Postgres is down)
+python -m pytest -q                                    # 389 passed (DB tests skip if Postgres is down)
 ```
 
 To run the API outside Docker (e.g. with `--reload`), set the variables in your shell and use
@@ -341,7 +493,7 @@ curl -N -X POST localhost:8000/ask/stream -H "Content-Type: application/json" \
   -d '{"question":"How many days of annual leave do I get?"}'      # Server-Sent Events
 ```
 
-Or open http://localhost:8000/ for the demo page.
+Or open http://localhost:8000/ for the web app.
 
 ## 2. Run on Kubernetes locally (Docker Desktop)
 

@@ -1,6 +1,7 @@
 # What `docker build` may NOT send to the build context. The Dockerfile only COPYs app/,
-# requirements.txt and sample_docs/, but anything in the context could be copied by mistake
-# later, so secrets and local data are excluded here as a second line of defence.
+# requirements.txt, sample_docs/ and frontend/ (into its Node build stage), but anything in
+# the context could be copied by mistake later, so secrets, tests and local data are
+# excluded here as a second line of defence.
 
 # Secrets: never in an image
 .env
@@ -20,3 +21,16 @@ eval/results/
 
 # Downloaded models (the image downloads its own, pinned, at build time)
 models
+
+# Tests, fakes and the test-only e2e server (tests/e2e_server.py) never reach an image
+tests/
+
+# Frontend: the image builds it from source in its own stage, with `npm ci`. Local
+# node_modules (Windows binaries), builds and Playwright output must not be sent.
+frontend/node_modules
+frontend/dist
+frontend/test-results
+frontend/playwright-report
+
+# README screenshots
+docs/

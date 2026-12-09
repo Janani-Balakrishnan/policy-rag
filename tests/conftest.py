@@ -17,6 +17,9 @@ from sqlalchemy import text
 from app import db
 
 ROOT = Path(__file__).resolve().parent.parent
+# Serve a tiny fake frontend build, so the page tests need no Node. Set before app.main is
+# imported (it reads FRONTEND_DIR once). The real build is checked in test_frontend_build.
+os.environ["FRONTEND_DIR"] = str(ROOT / "tests" / "fixtures" / "frontend_dist")
 
 
 def _dotenv() -> dict:

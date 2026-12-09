@@ -565,3 +565,23 @@ def test_normalise_keeps_an_empty_row_empty_instead_of_inflating_noise():
     assert np.allclose(out[0], [0.6, 0.8, 0])
     assert not out[1].any() and not out[2].any()       # 1e-9 is NOT scaled up to length 1
     assert db.zero_rows(out) == [1, 2]
+
+
+# ---------------------------------------------------------------- document library
+def test_documents_lists_only_what_the_role_may_read_and_no_text(client):
+    client.post("/ingest", json={"source": "leave-policy.pdf", "text": LEAVE})
+    client.post("/ingest", json={"source": "salaries.pdf", "allowed_roles": ["hr"],
+                                 "text": "Salary bands per grade: the salary policy."})
+
+    everyone = client.get("/documents").json()["documents"]
+    hr = client.get("/documents", headers={"X-User-Role": "hr"}).json()["documents"]
+
+    assert [d["filename"] for d in everyone] == ["leave-policy.pdf"]
+    assert [d["filename"] for d in hr] == ["leave-policy.pdf", "salaries.pdf"]
+    assert hr[1] == {"filename": "salaries.pdf", "pages": 1, "roles": ["hr"], "chunks": 1}
+    assert all(set(d) == {"filename", "pages", "roles", "chunks"} for d in everyone + hr)
+
+
+def test_documents_rejects_an_unknown_role(client):
+    r = client.get("/documents", headers={"X-User-Role": "admin"})
+    assert r.status_code == 400

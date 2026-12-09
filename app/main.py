@@ -12,7 +12,8 @@ Flow:
                    Server-Sent Events (sources, token, done | error); NOT_FOUND is held back
                    and replaced by the fixed reply (app/answer.py, app/prompting.py)
   POST /ask     -> the same pipeline, read to the end and returned as one JSON object
-  GET  /        -> demo page (app/static), served with a strict Content-Security-Policy
+  GET  /        -> the web app (React build from frontend/, see FRONTEND_DIR), strict CSP
+  GET  /documents -> the documents the caller's role may read: metadata only
   POST /feedback -> thumbs up/down for a traced answer, sent to LangSmith (app/tracing.py)
   POST /search  -> DEBUG ONLY (ENABLE_SEARCH_ENDPOINT=true): the same retrieval, every score,
                    no LLM call
@@ -30,6 +31,7 @@ import json
 import logging
 import math
 import os
+import re
 import time
 import uuid
 from typing import Literal
@@ -39,7 +41,7 @@ from typing import AsyncIterator, Dict, List, Optional, Tuple
 
 import numpy as np
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from fastapi.sse import EventSourceResponse, format_sse_event
 from fastapi.staticfiles import StaticFiles
 from google.genai import errors as genai_errors
@@ -88,7 +90,14 @@ LLM_THINKING_LEVEL = os.getenv("LLM_THINKING_LEVEL", "low").strip()
 # only that way in Step 5, so "low" on it would be an untested combination.
 FALLBACK_THINKING_LEVEL = os.getenv("FALLBACK_THINKING_LEVEL", "").strip()
 
-STATIC_DIR = Path(__file__).parent / "static"
+# The built web app (frontend/, `npm run build`): index.html plus hashed files in static/.
+# Same path locally and in the Docker image (/srv/frontend/dist, built in its own stage).
+FRONTEND_DIR = Path(os.getenv("FRONTEND_DIR",
+                              str(Path(__file__).resolve().parent.parent / "frontend" / "dist")))
+STATIC_DIR = FRONTEND_DIR / "static"
+# Vite names built files like index-B3x9_aQ1.js: the hash changes whenever the content does,
+# so such a file can be cached for a year. index.html is never cached this way.
+HASHED_ASSET = re.compile(r"^/static/.+-[A-Za-z0-9_-]{8,}\.(?:js|css|svg|png|woff2?)$")
 
 
 @asynccontextmanager
@@ -148,9 +157,12 @@ class SecurityHeaders:
                 headers = MutableHeaders(scope=message)
                 for name, value in SECURITY_HEADERS.items():
                     headers.setdefault(name, value)
-                if page_or_asset:
-                    # Revalidate every time (a cheap 304 via ETag): otherwise browsers keep
-                    # an old app.js/style.css for a while after a deploy.
+                if HASHED_ASSET.match(scope["path"]):
+                    # Content-hashed name: a new build gets a new name, so keep it forever.
+                    headers.setdefault("Cache-Control", "public, max-age=31536000, immutable")
+                elif page_or_asset:
+                    # index.html (and anything unhashed): revalidate every time (a cheap 304
+                    # via ETag), so a deploy is picked up at once and points at the new files.
                     headers.setdefault("Cache-Control", "no-cache")
             await send(message)
 
@@ -158,7 +170,8 @@ class SecurityHeaders:
 
 
 app.add_middleware(SecurityHeaders)
-app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+# check_dir=False: the app still starts when the frontend has not been built.
+app.mount("/static", StaticFiles(directory=STATIC_DIR, check_dir=False), name="static")
 
 
 async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
@@ -601,9 +614,22 @@ def feedback(req: FeedbackRequest):
 
 
 @app.get("/", include_in_schema=False)
-def demo_page():
-    """Static demo page; its JS is in /static/app.js (the CSP forbids inline scripts)."""
-    return FileResponse(STATIC_DIR / "index.html", media_type="text/html")
+def web_app():
+    """The React app's index.html; its JS and CSS are hashed files under /static/ (the CSP
+    forbids inline scripts and styles, and the build emits none)."""
+    index = FRONTEND_DIR / "index.html"
+    if not index.is_file():
+        return PlainTextResponse("Frontend not built: run `npm ci && npm run build` in frontend/ "
+                                 "(the Docker image builds it).", status_code=503)
+    return FileResponse(index, media_type="text/html")
+
+
+@app.get("/documents")
+async def documents(session: AsyncSession = Depends(get_session),
+                    tags: Tuple[str, ...] = Depends(caller_tags)):
+    """The documents the caller's role may read (X-User-Role), for the document library.
+    Metadata only (file, pages, chunks, roles): never any text."""
+    return {"documents": await db.list_documents(session, tags)}
 
 
 # ---------------------------------------------------------------- debug search

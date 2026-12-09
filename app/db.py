@@ -307,6 +307,19 @@ async def count_chunks(session: AsyncSession) -> int:
     return await session.scalar(select(func.count()).select_from(Chunk))
 
 
+async def list_documents(session: AsyncSession, tags: Sequence[str]) -> List[Dict]:
+    """The documents a caller with these tags may read: metadata only, never content.
+    Same role rule as search (`allowed_roles && :tags`), applied in the SQL."""
+    rows = await session.execute(
+        select(Document.filename, Document.page_count, Document.allowed_roles,
+               func.count(Chunk.id))
+        .outerjoin(Chunk, Chunk.document_id == Document.id)
+        .where(_visible(tags))
+        .group_by(Document.id)
+        .order_by(Document.filename))
+    return [{"filename": f, "pages": p, "roles": sorted(r), "chunks": c} for f, p, r, c in rows]
+
+
 async def count_chunks_by_filename(session: AsyncSession,
                                    filenames: Sequence[str]) -> Dict[str, int]:
     """filename -> number of stored chunks (0 for a file with no stored document)."""

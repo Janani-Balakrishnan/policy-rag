@@ -4,7 +4,8 @@ The answer pipeline shared by POST /ask/stream (SSE) and POST /ask (JSON).
     prepare()        retrieval + rerank + threshold. Runs BEFORE the response starts, so a
                      failure here is still a normal HTTP error (503 + Retry-After).
     answer_events()  async generator of (event, data):
-                       sources  -> what is sent to the model, S1..Sn (empty on not-found)
+                       sources  -> what is sent to the model, S1..Sn, with each chunk's text
+                                   (empty on not-found)
                        token    -> text deltas (NOT_FOUND is held back, never sent)
                        done     -> answer, grounded, citations, timings, model, attempt log
                        error    -> a short safe message; the stream ends after it
@@ -116,7 +117,12 @@ async def answer_events(question: str, prepared: Prepared, budget: Budget, trace
                         fallback_model: Optional[str]) -> AsyncIterator[Tuple[str, Dict]]:
     """See the module docstring. Never raises for model problems: they become an `error`
     event. The caller logs `trace` when the generator finishes (or is cancelled)."""
-    yield "sources", {"sources": prepared.sources}
+    # The client also gets each chunk's text, for the source cards. Only in this event:
+    # prepared.sources (also recorded by the gate's trace span) stays metadata only, so
+    # TRACE_CONTENT=false still keeps chunk text out of traces. The text is what is stored:
+    # redacted at ingestion, and only from documents this caller's role may read.
+    yield "sources", {"sources": [{**source, "text": hit.content}
+                                  for source, hit in zip(prepared.sources, prepared.hits)]}
 
     if not prepared.hits:              # nothing relevant enough: the LLM is not called
         trace.stream = "not_found"

@@ -1,3 +1,16 @@
+# ---------------------------------------------------------------- stage 1: web app
+# Node exists ONLY in this stage: the final image gets the built files (about 250 KB of
+# HTML/JS/CSS) and nothing else, no Node and no node_modules.
+FROM node:22-slim AS frontend
+WORKDIR /build
+# Lockfile first: `npm ci` installs exactly the locked versions, and this layer is reused
+# until package.json / package-lock.json change.
+COPY frontend/package.json frontend/package-lock.json frontend/.npmrc ./
+RUN npm ci --no-audit --no-fund
+COPY frontend/ ./
+RUN npm run build
+
+# ---------------------------------------------------------------- stage 2: the API
 FROM python:3.12-slim
 
 WORKDIR /srv
@@ -14,6 +27,8 @@ RUN python app/reranker_model.py "$RERANK_MODEL_DIR"
 ENV HF_HUB_OFFLINE=1
 
 COPY app ./app
+# The built web app, served by FastAPI at / (FRONTEND_DIR defaults to /srv/frontend/dist).
+COPY --from=frontend /build/dist ./frontend/dist
 # Demo PDFs + manifest for the Kubernetes ingest Job (k8s/ingest/job.yaml). Fictional data,
 # including an onboarding form with FAKE personal data used to test redaction. Real documents
 # would come from object storage, not the image.
