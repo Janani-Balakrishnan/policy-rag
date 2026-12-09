@@ -5,8 +5,9 @@ PostgreSQL + pgvector, Gemini). Personal data is redacted before anything is emb
 stored. Documents are filtered by the caller's role inside the SQL query. Every claim in an
 answer must cite a source, and when retrieval finds nothing relevant, a gate returns a fixed
 "not found" reply **without calling the LLM**. It is evaluated on a 32-question golden set,
-with an LLM judge checked against human labels, traced in LangSmith, and runs on Docker
-Compose or a local Kubernetes cluster. All documents are fictional.
+with an LLM judge checked against human labels, traced in LangSmith, comes with a small
+React web app, and runs on Docker Compose or a local Kubernetes cluster. All documents are
+fictional.
 
 ## Architecture
 
@@ -54,21 +55,25 @@ with thinking `low`.
 Tests: 389 pytest tests (the LLM and embeddings are faked; the database tests use a real
 Postgres), plus 94 Vitest tests and 24 Playwright end-to-end checks for the web app.
 
-<!--
 ## Traces (LangSmith)
 
-TODO: add the three screenshots to docs/ under these names, check the captions, then remove
-this comment wrapper. Until then the section stays hidden, so the page shows no broken images.
+Each sampled request is one trace, with one span per pipeline step and per model attempt
+([details](#tracing-langsmith)).
 
-![One /ask request as a trace tree](docs/trace-tree.png)
-*One `/ask` request: embedding, keyword and vector search, rerank, gate, then the LLM attempt and the stream.*
+![One /ask/stream request as a trace tree](docs/trace-tree.png)
+*The normal path: embedding, keyword and vector search, rerank, gate, one `llm:main` call
+(1.01 s) and the stream, 3.46 s in all. Tags at the bottom right: model,
+prompt version, gate.*
 
 ![The retry and fallback path](docs/trace-fallback.png)
-*A request where the main model timed out: `llm:main` and `llm:retry` fail, `llm:fallback` answers.*
+*When the main model is slow: `llm:main` and `llm:retry` each hit the 6 s first-token timeout,
+then `llm:fallback` answered in 2.35 s and the answer streamed.*
 
 ![Root run metadata](docs/trace-metadata.png)
-*The root run's metadata and tags (model, prompt version, gate) used for filtering; with `TRACE_CONTENT=false` no question or answer text is sent.*
--->
+*The same run's metadata: the gate side that passed (`both`), the model that answered, prompt
+version, role, thinking level, every embedding and model attempt (`embed_calls`, `llm_calls`:
+here one main call, HTTP 200 in 1,014 ms) and the citation checks (3 citations, 0 invalid,
+grounded). The main values are also tags (left), for filtering.*
 
 ## Run it
 
@@ -79,21 +84,56 @@ Copy-Item .env.example .env        # then set GEMINI_API_KEY and POSTGRES_PASSWO
 docker compose up -d --build       # Postgres + API on http://localhost:8000
 docker compose exec api python -m app.ingest sample_docs/      # redact, embed, store the 5 PDFs
 Invoke-RestMethod -Method Post http://localhost:8000/ask -ContentType "application/json" -Body '{"question":"How many days of annual leave do I get?"}'
-Start-Process http://localhost:8000/   # the web app (see Frontend below)
+Start-Process http://localhost:8000/   # the web app
 ```
 
 To run it on Kubernetes (Docker Desktop: StatefulSet Postgres, 2 API replicas, zero-downtime
 rolling updates, an ingest Job), see [Run on Kubernetes locally](#2-run-on-kubernetes-locally-docker-desktop).
 
-## Frontend
+## The web app
 
 ![The web app: a cited answer, its sources and how it was made](docs/ui-light.png)
-*An answer streamed with clickable citations, the sources beside it, and "How this answer was
-made": here the main model timed out twice and the fallback model answered.*
+*A streamed answer with a clickable citation. The cited source comes first; the other
+retrieved passages sit under "Also retrieved". "How this answer was made" shows the gate,
+the model call and the time per stage.*
 
 More screenshots: [dark mode](docs/ui-dark.png), [mobile](docs/ui-mobile.png),
 [not found (the LLM is not called)](docs/ui-not-found.png),
 [the same question as Employee and as HR](docs/ui-employee-vs-hr.png).
+
+How it is built (React + TypeScript, no UI kit, strict CSP, dependency age policy) and how to
+run the dev server: [Frontend](#frontend).
+
+## What I'd do next
+
+- **Query decomposition** for questions that span documents: cross-document recall@5 is
+  0.89 after reranking, against 1.00 for single-document questions.
+- **A stronger reranker:** `ms-marco-MiniLM-L-6-v2` was trained on web search queries. It gave
+  a casual paraphrase a score of -10.5, and it pushed one role question's page out of the top 5.
+- **A held-out eval set:** the gate thresholds were calibrated and measured on the same 32
+  questions. They should be re-measured on new questions, and recalibrated whenever the
+  documents, embedding model or reranker change.
+- **Real authentication (JWT):** the role comes from an `X-User-Role` header, a stand-in that any
+  caller can set. It should come from a verified token.
+- **Alembic migrations:** the schema is created with `create_all` plus hand-written
+  `ALTER TABLE ... IF NOT EXISTS` steps at startup. Versioned migrations would make schema
+  changes reviewable and reversible.
+
+## Built with Claude Code
+
+I built this project with Claude Code as a pair programmer. I set the requirements and the
+rules (in [CLAUDE.md](CLAUDE.md)), reviewed every plan before code was written, and verified
+the results: the tests, the evaluation numbers and the live checks.
+
+---
+
+## Details
+
+The rest of this README is the detailed reference: the frontend, how a question is answered,
+tracing, PII redaction, the project layout, running locally and on Kubernetes, and known
+limitations.
+
+## Frontend
 
 - **Stack:** React 19 + TypeScript + Vite in `frontend/`. No UI kit, icon library, router or
   state library: plain CSS with light/dark variables, inline SVG icons and React state. Two
@@ -124,34 +164,6 @@ cd frontend; npm ci; npm run dev     # then open http://localhost:5173
 
 Tests: `npm test` (Vitest), `npm run e2e` (Playwright: needs `docker compose up -d db`;
 uses the test database and no API key).
-
-## What I'd do next
-
-- **Query decomposition** for questions that span documents: cross-document recall@5 is
-  0.89 after reranking, against 1.00 for single-document questions.
-- **A stronger reranker:** `ms-marco-MiniLM-L-6-v2` was trained on web search queries. It gave
-  a casual paraphrase a score of -10.5, and it pushed one role question's page out of the top 5.
-- **A held-out eval set:** the gate thresholds were calibrated and measured on the same 32
-  questions. They should be re-measured on new questions, and recalibrated whenever the
-  documents, embedding model or reranker change.
-- **Real authentication (JWT):** the role comes from an `X-User-Role` header, a stand-in that any
-  caller can set. It should come from a verified token.
-- **Alembic migrations:** the schema is created with `create_all` plus hand-written
-  `ALTER TABLE ... IF NOT EXISTS` steps at startup. Versioned migrations would make schema
-  changes reviewable and reversible.
-
-## Built with Claude Code
-
-I built this project with Claude Code as a pair programmer. I set the requirements and the
-rules (in [CLAUDE.md](CLAUDE.md)), reviewed every plan before code was written, and verified
-the results: the tests, the evaluation numbers and the live checks.
-
----
-
-## Details
-
-The rest of this README is the detailed reference: how a question is answered, tracing,
-PII redaction, the project layout, running locally and on Kubernetes, and known limitations.
 
 ## How a question is answered
 
